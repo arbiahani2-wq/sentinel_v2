@@ -62,15 +62,11 @@ async def make_runbooks(count=1):
                 evidence=[
                     DiagnosticEvidence(
                         source=DiagnosticEvidenceSource.ANOMALY,
-                        description=(
-                            "Memory utilization exceeded its threshold."
-                        ),
+                        description=("Memory utilization exceeded its threshold."),
                         anomaly_id=anomaly_id,
                     )
                 ],
-                recommended_checks=[
-                    "Inspect container memory metrics."
-                ],
+                recommended_checks=["Inspect container memory metrics."],
             )
         )
 
@@ -101,8 +97,7 @@ def make_valid_response(runbooks):
                 {
                     "step_id": runbook.steps[0].step_id,
                     "explanation": (
-                        "Cette étape permet d'examiner les métriques "
-                        "de consommation mémoire."
+                        "Cette étape permet d'examiner les métriques de consommation mémoire."
                     ),
                 }
             )
@@ -120,10 +115,7 @@ def make_valid_response(runbooks):
 @pytest.mark.asyncio
 async def test_successful_enrichment_preserves_deterministic_steps():
     runbooks = await make_runbooks()
-    original_steps = [
-        step.model_dump(mode="json")
-        for step in runbooks[0].steps
-    ]
+    original_steps = [step.model_dump(mode="json") for step in runbooks[0].steps]
 
     client = FakeOllamaClient([make_valid_response(runbooks)])
     enricher = RunbookEnricher(client)
@@ -139,10 +131,7 @@ async def test_successful_enrichment_preserves_deterministic_steps():
     assert result.enrichment.summary == runbooks[0].hypothesis.summary
     assert result.enrichment_error is None
 
-    assert [
-        step.model_dump(mode="json")
-        for step in result.steps
-    ] == original_steps
+    assert [step.model_dump(mode="json") for step in result.steps] == original_steps
 
     assert result.runbook_id == runbooks[0].runbook_id
     assert result.hypothesis == runbooks[0].hypothesis
@@ -162,10 +151,7 @@ async def test_enriches_multiple_runbooks_in_one_request():
     assert client.calls == 1
     assert len(enriched) == 2
 
-    assert all(
-        item.enrichment_status == RunbookEnrichmentStatus.SUCCESS
-        for item in enriched
-    )
+    assert all(item.enrichment_status == RunbookEnrichmentStatus.SUCCESS for item in enriched)
 
 
 @pytest.mark.asyncio
@@ -228,11 +214,7 @@ async def test_fallback_after_three_failures():
     assert result.enrichment is None
     assert result.enrichment_error is not None
 
-    assert [
-        step.step_id for step in result.steps
-    ] == [
-        step.step_id for step in runbooks[0].steps
-    ]
+    assert [step.step_id for step in result.steps] == [step.step_id for step in runbooks[0].steps]
 
 
 @pytest.mark.asyncio
@@ -243,9 +225,7 @@ async def test_permanent_error_falls_back_without_retry():
     async def fake_sleep(delay):
         delays.append(delay)
 
-    client = FakeOllamaClient(
-        [PermanentClientError("Forbidden")]
-    )
+    client = FakeOllamaClient([PermanentClientError("Forbidden")])
 
     enricher = RunbookEnricher(
         client,

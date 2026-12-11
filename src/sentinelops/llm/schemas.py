@@ -3,7 +3,9 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
+from sentinelops.models.diagnosis import DiagnosticReport
 from sentinelops.models.enrichment import (
+    DiagnosticEnrichment,
     RunbookEnrichment,
     RunbookEnrichmentBatch,
 )
@@ -56,30 +58,21 @@ def parse_runbook_enrichment_response(
             f"Unexpected: {sorted(map(str, unexpected_ids))}."
         )
 
-    runbooks_by_id = {
-        runbook.runbook_id: runbook
-        for runbook in runbooks
-    }
+    runbooks_by_id = {runbook.runbook_id: runbook for runbook in runbooks}
 
     result: dict[UUID, RunbookEnrichment] = {}
 
     for item in batch.items:
         runbook = runbooks_by_id[item.runbook_id]
-        valid_step_ids = {
-            step.step_id for step in runbook.steps
-        }
+        valid_step_ids = {step.step_id for step in runbook.steps}
 
-        returned_step_ids = {
-            explanation.step_id
-            for explanation in item.step_explanations
-        }
+        returned_step_ids = {explanation.step_id for explanation in item.step_explanations}
 
         unknown_step_ids = returned_step_ids - valid_step_ids
 
         if unknown_step_ids:
             raise RunbookEnrichmentValidationError(
-                f"Runbook {item.runbook_id} contains unknown step IDs: "
-                f"{sorted(unknown_step_ids)}."
+                f"Runbook {item.runbook_id} contains unknown step IDs: {sorted(unknown_step_ids)}."
             )
 
         result[item.runbook_id] = RunbookEnrichment(
@@ -88,3 +81,47 @@ def parse_runbook_enrichment_response(
         )
 
     return result
+
+
+class DiagnosticEnrichmentValidationError(ValueError):
+    """Raised when an LLM diagnostic enrichment violates schema constraints."""
+
+    retryable = True
+
+
+def get_diagnostic_enrichment_schema() -> dict:
+    """Return the JSON schema sent to Ollama for diagnostic enrichment."""
+
+    return DiagnosticEnrichment.model_json_schema()
+
+
+def parse_diagnostic_enrichment_response(
+    content: str,
+    report: DiagnosticReport,
+) -> DiagnosticEnrichment:
+    """Validate and bind an LLM diagnostic enrichment to an existing report."""
+
+    if not report.hypotheses:
+        raise ValueError("At least one hypothesis is required.")
+
+    try:
+        enrichment = DiagnosticEnrichment.model_validate_json(content)
+    except ValidationError as exc:
+        raise DiagnosticEnrichmentValidationError(
+            "LLM response does not match the diagnostic enrichment JSON schema."
+        ) from exc
+
+    expected_ids = {h.hypothesis_id for h in report.hypotheses}
+    returned_ids = {item.hypothesis_id for item in enrichment.hypothesis_explanations}
+
+    missing_ids = expected_ids - returned_ids
+    unexpected_ids = returned_ids - expected_ids
+
+    if missing_ids or unexpected_ids:
+        raise DiagnosticEnrichmentValidationError(
+            "LLM returned an incorrect set of hypothesis IDs. "
+            f"Missing: {sorted(map(str, missing_ids))}. "
+            f"Unexpected: {sorted(map(str, unexpected_ids))}."
+        )
+
+    return enrichment

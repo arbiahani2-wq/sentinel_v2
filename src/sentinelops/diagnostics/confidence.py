@@ -23,23 +23,17 @@ class DiagnosticConfidenceEvaluator:
         self,
         candidates: list[DiagnosticCandidate],
     ) -> list[IncidentHypothesis]:
-        return [
-            self._evaluate_candidate(candidate)
-            for candidate in candidates
-        ]
+        return [self._evaluate_candidate(candidate) for candidate in candidates]
 
     def _evaluate_candidate(
         self,
         candidate: DiagnosticCandidate,
     ) -> IncidentHypothesis:
         if not candidate.evidence:
-            raise ValueError(
-                f"Candidate {candidate.code!r} has no diagnostic evidence."
-            )
+            raise ValueError(f"Candidate {candidate.code!r} has no diagnostic evidence.")
 
         classified_evidence = [
-            self._classify_evidence(candidate.code, evidence)
-            for evidence in candidate.evidence
+            self._classify_evidence(candidate.code, evidence) for evidence in candidate.evidence
         ]
 
         confidence = self._determine_confidence(
@@ -71,33 +65,22 @@ class DiagnosticConfidenceEvaluator:
             method = evidence.details.get("detection_method")
 
             if hypothesis_code == "MEMORY_PRESSURE":
-                supports = (
-                    metric_name in self.MEMORY_METRICS
-                    and method == "threshold"
-                )
+                supports = metric_name in self.MEMORY_METRICS and method == "threshold"
 
             elif hypothesis_code == "MEMORY_USAGE_ANOMALY":
-                supports = (
-                    metric_name in self.MEMORY_METRICS
-                    and method in self.STATISTICAL_METHODS
-                )
+                supports = metric_name in self.MEMORY_METRICS and method in self.STATISTICAL_METHODS
 
             elif hypothesis_code == "CPU_PRESSURE":
                 supports = metric_name in self.CPU_METRICS
 
             elif hypothesis_code == "SERVICE_DEGRADATION":
-                supports = metric_name in (
-                    self.ERROR_METRICS | self.LATENCY_METRICS
-                )
+                supports = metric_name in (self.ERROR_METRICS | self.LATENCY_METRICS)
 
             elif hypothesis_code == "UNCLASSIFIED_ANOMALY":
                 supports = True
 
         elif evidence.source == DiagnosticEvidenceSource.HEALTH:
-            if (
-                hypothesis_code == "MEMORY_PRESSURE"
-                and evidence.details.get("oom_killed") is True
-            ):
+            if hypothesis_code == "MEMORY_PRESSURE" and evidence.details.get("oom_killed") is True:
                 supports = True
 
             elif hypothesis_code == "CONTAINER_HEALTH_DEGRADATION":
@@ -106,19 +89,14 @@ class DiagnosticConfidenceEvaluator:
                     "degraded",
                 }
 
-        return evidence.model_copy(
-            update={"supports_hypothesis": supports}
-        )
+        return evidence.model_copy(update={"supports_hypothesis": supports})
 
     def _determine_confidence(
         self,
         hypothesis_code: str,
         evidence: list[DiagnosticEvidence],
     ) -> DiagnosticConfidence:
-        supporting = [
-            item for item in evidence
-            if item.supports_hypothesis is True
-        ]
+        supporting = [item for item in evidence if item.supports_hypothesis is True]
 
         if hypothesis_code == "MEMORY_PRESSURE":
             has_threshold_anomaly = any(
@@ -150,13 +128,9 @@ class DiagnosticConfidenceEvaluator:
                 return DiagnosticConfidence.MEDIUM
 
         elif hypothesis_code == "SERVICE_DEGRADATION":
-            has_error_anomaly = any(
-                item.metric_name in self.ERROR_METRICS
-                for item in supporting
-            )
+            has_error_anomaly = any(item.metric_name in self.ERROR_METRICS for item in supporting)
             has_latency_anomaly = any(
-                item.metric_name in self.LATENCY_METRICS
-                for item in supporting
+                item.metric_name in self.LATENCY_METRICS for item in supporting
             )
 
             if has_error_anomaly and has_latency_anomaly:

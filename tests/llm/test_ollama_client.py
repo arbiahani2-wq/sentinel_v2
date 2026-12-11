@@ -36,9 +36,7 @@ async def test_chat_returns_assistant_content():
 
     client = make_client(handler)
 
-    result = await client.chat(
-        [{"role": "user", "content": "Explain the runbook."}]
-    )
+    result = await client.chat([{"role": "user", "content": "Explain the runbook."}])
 
     assert result == "Runbook explanation."
     assert captured["payload"]["model"] == "qwen3.5:2b"
@@ -72,9 +70,7 @@ async def test_chat_includes_response_format():
 
 @pytest.mark.asyncio
 async def test_chat_rejects_empty_messages():
-    client = make_client(
-        lambda request: httpx.Response(200, request=request)
-    )
+    client = make_client(lambda request: httpx.Response(200, request=request))
 
     with pytest.raises(ValueError, match="At least one message"):
         await client.chat([])

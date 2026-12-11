@@ -78,10 +78,7 @@ class ApprovalDecision(BaseModel):
         if not self.decided_by.strip():
             raise ValueError("Approver identity cannot be empty.")
 
-        if (
-            self.decided_at.tzinfo is None
-            or self.decided_at.utcoffset() is None
-        ):
+        if self.decided_at.tzinfo is None or self.decided_at.utcoffset() is None:
             raise ValueError("Approval timestamp must include a timezone.")
 
         return self
@@ -124,12 +121,8 @@ class StepExecutionResult(BaseModel):
     def validate_execution_result(self):
         """Enforce action, approval and timing consistency."""
 
-        if (self.action_ref is None) != (
-            self.intent_fingerprint is None
-        ):
-            raise ValueError(
-                "Action reference and intent fingerprint must be provided together."
-            )
+        if (self.action_ref is None) != (self.intent_fingerprint is None):
+            raise ValueError("Action reference and intent fingerprint must be provided together.")
 
         action_required_statuses = {
             StepExecutionStatus.AWAITING_APPROVAL,
@@ -138,46 +131,28 @@ class StepExecutionResult(BaseModel):
             StepExecutionStatus.SUCCEEDED,
         }
 
-        if (
-            self.status in action_required_statuses
-            and self.action_ref is None
-        ):
-            raise ValueError(
-                "This execution status requires a registered action reference."
-            )
+        if self.status in action_required_statuses and self.action_ref is None:
+            raise ValueError("This execution status requires a registered action reference.")
 
         if self.status == StepExecutionStatus.AWAITING_APPROVAL:
             if not self.approval_required:
-                raise ValueError(
-                    "An approval request requires approval_required=True."
-                )
+                raise ValueError("An approval request requires approval_required=True.")
             if self.approval_decision is not None:
-                raise ValueError(
-                    "A pending approval cannot already contain a decision."
-                )
+                raise ValueError("A pending approval cannot already contain a decision.")
 
         if self.status == StepExecutionStatus.APPROVAL_REJECTED:
             if (
                 self.approval_decision is None
-                or self.approval_decision.outcome
-                != ApprovalOutcome.REJECTED
+                or self.approval_decision.outcome != ApprovalOutcome.REJECTED
             ):
-                raise ValueError(
-                    "Rejected execution requires a rejected approval decision."
-                )
+                raise ValueError("Rejected execution requires a rejected approval decision.")
 
-        if (
-            self.status == StepExecutionStatus.SUCCEEDED
-            and self.approval_required
-        ):
+        if self.status == StepExecutionStatus.SUCCEEDED and self.approval_required:
             if (
                 self.approval_decision is None
-                or self.approval_decision.outcome
-                != ApprovalOutcome.APPROVED
+                or self.approval_decision.outcome != ApprovalOutcome.APPROVED
             ):
-                raise ValueError(
-                    "Successful execution requires explicit human approval."
-                )
+                raise ValueError("Successful execution requires explicit human approval.")
 
         decision = self.approval_decision
 
@@ -188,40 +163,27 @@ class StepExecutionResult(BaseModel):
                 or decision.action_ref != self.action_ref
                 or decision.intent_fingerprint != self.intent_fingerprint
             ):
-                raise ValueError(
-                    "Approval decision does not match the execution intent."
-                )
+                raise ValueError("Approval decision does not match the execution intent.")
 
             if (
                 decision.outcome == ApprovalOutcome.REJECTED
                 and self.status != StepExecutionStatus.APPROVAL_REJECTED
             ):
-                raise ValueError(
-                    "A rejected approval cannot authorize another execution status."
-                )
+                raise ValueError("A rejected approval cannot authorize another execution status.")
 
         has_start = self.started_at is not None
         has_completion = self.completed_at is not None
 
         if has_start != has_completion:
-            raise ValueError(
-                "Start and completion timestamps must be provided together."
-            )
+            raise ValueError("Start and completion timestamps must be provided together.")
 
         if self.duration_ms is not None and not has_start:
-            raise ValueError(
-                "Execution duration requires start and completion timestamps."
-            )
+            raise ValueError("Execution duration requires start and completion timestamps.")
 
         if has_start and self.completed_at < self.started_at:
-            raise ValueError(
-                "Completion timestamp cannot precede start timestamp."
-            )
+            raise ValueError("Completion timestamp cannot precede start timestamp.")
 
-        if (
-            self.status == StepExecutionStatus.FAILED
-            and not self.error
-        ):
+        if self.status == StepExecutionStatus.FAILED and not self.error:
             raise ValueError("Failed execution requires an error description.")
 
         return self
@@ -254,9 +216,7 @@ class ExecutionReport(BaseModel):
         """Validate execution lineage and mode consistency."""
 
         if self.completed_at < self.started_at:
-            raise ValueError(
-                "Execution completion cannot precede execution start."
-            )
+            raise ValueError("Execution completion cannot precede execution start.")
 
         if len(self.runbook_ids) != len(set(self.runbook_ids)):
             raise ValueError("Execution report contains duplicate runbook IDs.")
@@ -265,49 +225,27 @@ class ExecutionReport(BaseModel):
 
         for result in self.step_results:
             if result.runbook_id not in self.runbook_ids:
-                raise ValueError(
-                    "Step result references a runbook outside this execution."
-                )
+                raise ValueError("Step result references a runbook outside this execution.")
 
             step_key = (result.runbook_id, result.step_id)
 
             if step_key in seen_steps:
-                raise ValueError(
-                    "Execution report contains duplicate step results."
-                )
+                raise ValueError("Execution report contains duplicate step results.")
 
             seen_steps.add(step_key)
 
             decision = result.approval_decision
 
-            if (
-                decision is not None
-                and decision.execution_id != self.execution_id
-            ):
-                raise ValueError(
-                    "Approval decision references a different execution."
-                )
+            if decision is not None and decision.execution_id != self.execution_id:
+                raise ValueError("Approval decision references a different execution.")
 
-            if (
-                self.mode == ExecutionMode.LIVE
-                and result.status == StepExecutionStatus.DRY_RUN
-            ):
-                raise ValueError(
-                    "Live execution cannot contain dry-run step results."
-                )
+            if self.mode == ExecutionMode.LIVE and result.status == StepExecutionStatus.DRY_RUN:
+                raise ValueError("Live execution cannot contain dry-run step results.")
 
-        if (
-            self.status == ExecutionStatus.DRY_RUN
-            and self.mode != ExecutionMode.DRY_RUN
-        ):
-            raise ValueError(
-                "Dry-run report status requires dry-run execution mode."
-            )
+        if self.status == ExecutionStatus.DRY_RUN and self.mode != ExecutionMode.DRY_RUN:
+            raise ValueError("Dry-run report status requires dry-run execution mode.")
 
-        if (
-            self.status == ExecutionStatus.FAILED
-            and not self.error
-        ):
+        if self.status == ExecutionStatus.FAILED and not self.error:
             raise ValueError("Failed execution report requires an error.")
 
         return self

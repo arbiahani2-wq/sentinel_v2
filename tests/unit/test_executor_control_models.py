@@ -62,10 +62,7 @@ def test_matching_verification_report_is_accepted():
         verification_report=verification,
     )
 
-    assert (
-        report.verification_report.execution_id
-        == execution.execution_id
-    )
+    assert report.verification_report.execution_id == execution.execution_id
 
 
 def test_different_execution_ids_are_rejected():

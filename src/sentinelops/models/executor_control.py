@@ -22,12 +22,7 @@ class ExecutorControlReport(BaseModel):
         """Ensure both reports belong to the same execution."""
 
         if self.verification_report is not None:
-            if (
-                self.verification_report.execution_id
-                != self.execution_report.execution_id
-            ):
-                raise ValueError(
-                    "Verification report references a different execution."
-                )
+            if self.verification_report.execution_id != self.execution_report.execution_id:
+                raise ValueError("Verification report references a different execution.")
 
         return self

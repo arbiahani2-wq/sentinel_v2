@@ -46,14 +46,10 @@ class PostExecutionVerifier:
             or isinstance(max_snapshot_age_seconds, bool)
             or max_snapshot_age_seconds <= 0
         ):
-            raise ValueError(
-                "max_snapshot_age_seconds must be a positive integer."
-            )
+            raise ValueError("max_snapshot_age_seconds must be a positive integer.")
 
         self._health_provider = health_provider
-        self._max_snapshot_age = timedelta(
-            seconds=max_snapshot_age_seconds
-        )
+        self._max_snapshot_age = timedelta(seconds=max_snapshot_age_seconds)
         self._clock = clock or (lambda: datetime.now(UTC))
 
     async def verify(
@@ -71,10 +67,7 @@ class PostExecutionVerifier:
 
         timer_start = perf_counter()
 
-        runbook_map = {
-            runbook.runbook_id: runbook
-            for runbook in runbooks
-        }
+        runbook_map = {runbook.runbook_id: runbook for runbook in runbooks}
 
         successful_results = [
             result
@@ -84,18 +77,22 @@ class PostExecutionVerifier:
 
         snapshot = None
         collection_error = None
+        verification_now = started_at
 
         # Collect health only when a real LIVE action succeeded.
-        if (
-            execution_report.mode == ExecutionMode.LIVE
-            and successful_results
-        ):
+        if execution_report.mode == ExecutionMode.LIVE and successful_results:
             try:
                 snapshot = await self._health_provider.collect()
             except Exception as exc:
-                collection_error = (
-                    f"{type(exc).__name__}: {exc}"
-                )[:2000]
+                collection_error = (f"{type(exc).__name__}: {exc}")[:2000]
+
+            # Measure freshness after collection so observations created inside
+            # collect() do not appear to come from the future relative to started_at.
+            verification_now = self._clock()
+            if verification_now.tzinfo is None or verification_now.utcoffset() is None:
+                raise PostExecutionVerifierError(
+                    "Verifier clock must return a timezone-aware datetime."
+                )
 
         verification_results: list[StepVerificationResult] = []
 
@@ -177,7 +174,7 @@ class PostExecutionVerifier:
                 )
                 continue
 
-            if not self._is_fresh(snapshot.collected_at, started_at):
+            if not self._is_fresh(snapshot.collected_at, verification_now):
                 checks = [
                     ComponentVerificationResult(
                         resource_key=resource,
@@ -213,7 +210,7 @@ class PostExecutionVerifier:
                     )
                     continue
 
-                if not self._is_fresh(check.checked_at, started_at):
+                if not self._is_fresh(check.checked_at, verification_now):
                     component_checks.append(
                         ComponentVerificationResult(
                             resource_key=resource,
@@ -233,37 +230,26 @@ class PostExecutionVerifier:
                     )
                 )
 
-            observed_statuses = [
-                check.observed_status
-                for check in component_checks
-            ]
+            observed_statuses = [check.observed_status for check in component_checks]
 
-            if all(
-                status == HealthStatus.HEALTHY
-                for status in observed_statuses
-            ):
+            if all(status == HealthStatus.HEALTHY for status in observed_statuses):
                 verification_status = VerificationStatus.VERIFIED
-                summary = (
-                    "All targeted resources are currently healthy."
-                )
+                summary = "All targeted resources are currently healthy."
 
             elif any(
-                status in {
+                status
+                in {
                     HealthStatus.UNHEALTHY,
                     HealthStatus.DEGRADED,
                 }
                 for status in observed_statuses
             ):
                 verification_status = VerificationStatus.NOT_VERIFIED
-                summary = (
-                    "At least one targeted resource remains unhealthy or degraded."
-                )
+                summary = "At least one targeted resource remains unhealthy or degraded."
 
             else:
                 verification_status = VerificationStatus.UNKNOWN
-                summary = (
-                    "Health evidence is incomplete or contains unknown states."
-                )
+                summary = "Health evidence is incomplete or contains unknown states."
 
             verification_results.append(
                 StepVerificationResult(

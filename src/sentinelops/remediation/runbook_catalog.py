@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 
 from sentinelops.models.runbook import (
@@ -20,6 +19,8 @@ class RunbookStepTemplate:
     expected_results: tuple[str, ...]
     preconditions: tuple[str, ...] = ()
     risk_level: RunbookRiskLevel = RunbookRiskLevel.LOW
+    action_ref: str | None = None
+    requires_human_approval: bool = False
 
     def to_model(self) -> RunbookStep:
         """Convert a catalog template into a validated Pydantic model."""
@@ -33,6 +34,8 @@ class RunbookStepTemplate:
             preconditions=list(self.preconditions),
             expected_results=list(self.expected_results),
             risk_level=self.risk_level,
+            action_ref=self.action_ref,
+            requires_human_approval=self.requires_human_approval,
         )
 
 
@@ -47,14 +50,48 @@ class RunbookTemplate:
 class RunbookCatalog:
     """Retrieve predefined procedures for diagnosed incidents."""
 
-    def __init__(self) -> None:
-        self._templates = self._build_catalog()
+    def __init__(self, *, include_remediation_steps: bool = False) -> None:
+        self._templates = self._build_catalog(include_remediation_steps=include_remediation_steps)
 
     @staticmethod
-    def _build_catalog() -> dict[str, RunbookTemplate]:
+    def _docker_action_step(
+        *,
+        step_id: str,
+        title: str,
+        action_ref: str,
+        description: str,
+        expected_result: str,
+        step_type: RunbookStepType = RunbookStepType.REMEDIATION,
+        risk_level: RunbookRiskLevel = RunbookRiskLevel.HIGH,
+    ) -> RunbookStepTemplate:
+        return RunbookStepTemplate(
+            step_id=step_id,
+            title=title,
+            step_type=step_type,
+            action_ref=action_ref,
+            description=description,
+            preconditions=(
+                "Confirm the affected container is listed in the remediation allowlist.",
+                "Obtain explicit human approval before execution.",
+            ),
+            instructions=(
+                f"Execute '{action_ref}' on the affected container after human approval.",
+                "Verify the container health and metrics after the operation.",
+            ),
+            expected_results=(expected_result,),
+            risk_level=risk_level,
+            requires_human_approval=True,
+        )
+
+    @classmethod
+    def _build_catalog(
+        cls,
+        *,
+        include_remediation_steps: bool = False,
+    ) -> dict[str, RunbookTemplate]:
         """Build the initial deterministic runbook library."""
 
-        return {
+        templates = {
             "MEMORY_PRESSURE": RunbookTemplate(
                 hypothesis_code="MEMORY_PRESSURE",
                 steps=(
@@ -83,9 +120,7 @@ class RunbookCatalog:
                             "Check logs for OOMKilled events.",
                             "Correlate OOM events with memory anomalies.",
                         ),
-                        expected_results=(
-                            "OOM events are identified or ruled out.",
-                        ),
+                        expected_results=("OOM events are identified or ruled out.",),
                     ),
                     RunbookStepTemplate(
                         step_id="memory_003",
@@ -105,7 +140,6 @@ class RunbookCatalog:
                     ),
                 ),
             ),
-
             "MEMORY_USAGE_ANOMALY": RunbookTemplate(
                 hypothesis_code="MEMORY_USAGE_ANOMALY",
                 steps=(
@@ -118,17 +152,14 @@ class RunbookCatalog:
                             "Retrieve historical memory metrics.",
                             "Compare current utilization with its historical baseline.",
                         ),
-                        expected_results=(
-                            "The memory deviation is quantified.",
-                        ),
+                        expected_results=("The memory deviation is quantified.",),
                     ),
                     RunbookStepTemplate(
                         step_id="memory_anomaly_002",
                         title="Evaluate deviation persistence",
                         step_type=RunbookStepType.VERIFICATION,
                         description=(
-                            "Determine whether the memory deviation "
-                            "is temporary or persistent."
+                            "Determine whether the memory deviation is temporary or persistent."
                         ),
                         instructions=(
                             "Inspect memory usage over time.",
@@ -147,13 +178,10 @@ class RunbookCatalog:
                             "Inspect configured container memory limits.",
                             "Compare current usage with available memory headroom.",
                         ),
-                        expected_results=(
-                            "Potential memory pressure is assessed separately.",
-                        ),
+                        expected_results=("Potential memory pressure is assessed separately.",),
                     ),
                 ),
             ),
-
             "CPU_PRESSURE": RunbookTemplate(
                 hypothesis_code="CPU_PRESSURE",
                 steps=(
@@ -166,9 +194,7 @@ class RunbookCatalog:
                             "Retrieve CPU utilization metrics.",
                             "Compare current utilization with historical values.",
                         ),
-                        expected_results=(
-                            "CPU utilization trend is documented.",
-                        ),
+                        expected_results=("CPU utilization trend is documented.",),
                     ),
                     RunbookStepTemplate(
                         step_id="cpu_002",
@@ -179,9 +205,7 @@ class RunbookCatalog:
                             "Inspect process-level CPU consumption.",
                             "Identify processes with unusually high utilization.",
                         ),
-                        expected_results=(
-                            "Potential CPU-intensive processes are identified.",
-                        ),
+                        expected_results=("Potential CPU-intensive processes are identified.",),
                     ),
                     RunbookStepTemplate(
                         step_id="cpu_003",
@@ -192,14 +216,11 @@ class RunbookCatalog:
                             "Inspect configured container CPU limits.",
                             "Review CPU throttling metrics.",
                         ),
-                        expected_results=(
-                            "CPU resource constraints are documented.",
-                        ),
+                        expected_results=("CPU resource constraints are documented.",),
                         risk_level=RunbookRiskLevel.MEDIUM,
                     ),
                 ),
             ),
-
             "SERVICE_DEGRADATION": RunbookTemplate(
                 hypothesis_code="SERVICE_DEGRADATION",
                 steps=(
@@ -213,9 +234,7 @@ class RunbookCatalog:
                             "Identify affected response status codes.",
                             "Compare error rates with normal operation.",
                         ),
-                        expected_results=(
-                            "Affected HTTP errors are identified.",
-                        ),
+                        expected_results=("Affected HTTP errors are identified.",),
                     ),
                     RunbookStepTemplate(
                         step_id="service_002",
@@ -240,13 +259,10 @@ class RunbookCatalog:
                             "Inspect dependency health information.",
                             "Correlate dependency failures with service degradation.",
                         ),
-                        expected_results=(
-                            "Potential dependency-related problems are identified.",
-                        ),
+                        expected_results=("Potential dependency-related problems are identified.",),
                     ),
                 ),
             ),
-
             "CONTAINER_HEALTH_DEGRADATION": RunbookTemplate(
                 hypothesis_code="CONTAINER_HEALTH_DEGRADATION",
                 steps=(
@@ -259,9 +275,7 @@ class RunbookCatalog:
                             "Retrieve the current container health status.",
                             "Inspect healthcheck output and failure information.",
                         ),
-                        expected_results=(
-                            "The container health state is documented.",
-                        ),
+                        expected_results=("The container health state is documented.",),
                     ),
                     RunbookStepTemplate(
                         step_id="container_002",
@@ -272,9 +286,7 @@ class RunbookCatalog:
                             "Inspect recent container logs.",
                             "Identify repeated errors and failed operations.",
                         ),
-                        expected_results=(
-                            "Relevant container errors are identified.",
-                        ),
+                        expected_results=("Relevant container errors are identified.",),
                     ),
                     RunbookStepTemplate(
                         step_id="container_003",
@@ -285,13 +297,10 @@ class RunbookCatalog:
                             "Inspect recent container lifecycle events.",
                             "Review restart counts and termination reasons.",
                         ),
-                        expected_results=(
-                            "Container restart history is documented.",
-                        ),
+                        expected_results=("Container restart history is documented.",),
                     ),
                 ),
             ),
-
             "UNCLASSIFIED_ANOMALY": RunbookTemplate(
                 hypothesis_code="UNCLASSIFIED_ANOMALY",
                 steps=(
@@ -305,9 +314,7 @@ class RunbookCatalog:
                             "Identify its associated resource.",
                             "Review the observed value and timestamp.",
                         ),
-                        expected_results=(
-                            "The metric context is documented.",
-                        ),
+                        expected_results=("The metric context is documented.",),
                     ),
                     RunbookStepTemplate(
                         step_id="unknown_002",
@@ -318,13 +325,103 @@ class RunbookCatalog:
                             "Retrieve historical measurements.",
                             "Compare the observation with its baseline.",
                         ),
-                        expected_results=(
-                            "The metric deviation is documented.",
-                        ),
+                        expected_results=("The metric deviation is documented.",),
                     ),
                 ),
             ),
         }
+
+        if include_remediation_steps:
+            remediation_map: dict[str, tuple[RunbookStepTemplate, ...]] = {
+                "MEMORY_PRESSURE": (
+                    cls._docker_action_step(
+                        step_id="memory_004",
+                        title="Restart affected Docker container",
+                        action_ref="docker.container.restart",
+                        description=(
+                            "Restart the affected container to relieve persistent memory pressure."
+                        ),
+                        expected_result=(
+                            "Container restarts cleanly without immediate error recurrence."
+                        ),
+                    ),
+                    cls._docker_action_step(
+                        step_id="memory_005",
+                        title="Scale container memory/CPU limits",
+                        action_ref="docker.container.scale_resources",
+                        description=("Increase configured memory/CPU limits within safety caps."),
+                        expected_result=(
+                            "Container resource limits increase within approved bounds."
+                        ),
+                        risk_level=RunbookRiskLevel.MEDIUM,
+                    ),
+                ),
+                "CPU_PRESSURE": (
+                    cls._docker_action_step(
+                        step_id="cpu_004",
+                        title="Scale container CPU/memory limits",
+                        action_ref="docker.container.scale_resources",
+                        description=("Increase configured CPU/memory limits within safety caps."),
+                        expected_result=("Container CPU/memory quotas are raised safely."),
+                        risk_level=RunbookRiskLevel.MEDIUM,
+                    ),
+                    cls._docker_action_step(
+                        step_id="cpu_005",
+                        title="Pause runaway Docker container",
+                        action_ref="docker.container.pause",
+                        description=("Pause the saturated container to protect host stability."),
+                        expected_result=(
+                            "Container is paused while preserving state for inspection."
+                        ),
+                    ),
+                    cls._docker_action_step(
+                        step_id="cpu_006",
+                        title="Unpause Docker container (rollback)",
+                        action_ref="docker.container.unpause",
+                        description=("Resume the paused container once CPU pressure subsides."),
+                        expected_result="Container resumes normal execution.",
+                        step_type=RunbookStepType.ROLLBACK,
+                        risk_level=RunbookRiskLevel.MEDIUM,
+                    ),
+                ),
+                "CONTAINER_HEALTH_DEGRADATION": (
+                    cls._docker_action_step(
+                        step_id="container_004",
+                        title="Start stopped Docker container",
+                        action_ref="docker.container.start",
+                        description=("Start the allowlisted container if it stopped unexpectedly."),
+                        expected_result="Stopped container starts cleanly.",
+                        risk_level=RunbookRiskLevel.MEDIUM,
+                    ),
+                    cls._docker_action_step(
+                        step_id="container_005",
+                        title="Restart unhealthy Docker container",
+                        action_ref="docker.container.restart",
+                        description=("Restart the unhealthy container after verification."),
+                        expected_result=(
+                            "Container restarts cleanly and returns to healthy status."
+                        ),
+                    ),
+                    cls._docker_action_step(
+                        step_id="container_006",
+                        title="Stop failing Docker container (rollback)",
+                        action_ref="docker.container.stop",
+                        description=(
+                            "Stop the unhealthy container if restart fails to stabilize it."
+                        ),
+                        expected_result="Failing container is stopped cleanly.",
+                        step_type=RunbookStepType.ROLLBACK,
+                    ),
+                ),
+            }
+            for code, extra_steps in remediation_map.items():
+                existing = templates[code]
+                templates[code] = RunbookTemplate(
+                    hypothesis_code=existing.hypothesis_code,
+                    steps=(*existing.steps, *extra_steps),
+                )
+
+        return templates
 
     @property
     def supported_hypotheses(self) -> tuple[str, ...]:
@@ -354,7 +451,4 @@ class RunbookCatalog:
         if template is None:
             return []
 
-        return [
-            step.to_model()
-            for step in template.steps
-        ]
+        return [step.to_model() for step in template.steps]

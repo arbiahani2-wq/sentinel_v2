@@ -59,68 +59,38 @@ class PipelineReport(BaseModel):
 
         if self.diagnostic_report is not None:
             if self.anomaly_report is None:
-                raise ValueError(
-                    "A diagnostic report requires an anomaly report."
-                )
+                raise ValueError("A diagnostic report requires an anomaly report.")
 
-            if (
-                self.diagnostic_report.source_run_id
-                != self.anomaly_report.run_id
-            ):
-                raise ValueError(
-                    "Diagnostic report references an incorrect detection run."
-                )
+            if self.diagnostic_report.source_run_id != self.anomaly_report.run_id:
+                raise ValueError("Diagnostic report references an incorrect detection run.")
 
         if self.runbooks:
             if self.diagnostic_report is None:
-                raise ValueError(
-                    "Runbooks require a diagnostic report."
-                )
+                raise ValueError("Runbooks require a diagnostic report.")
 
             for runbook in self.runbooks:
-                if (
-                    runbook.source_diagnostic_run_id
-                    != self.diagnostic_report.run_id
-                ):
-                    raise ValueError(
-                        "Runbook references an incorrect diagnostic run."
-                    )
+                if runbook.source_diagnostic_run_id != self.diagnostic_report.run_id:
+                    raise ValueError("Runbook references an incorrect diagnostic run.")
 
-                if (
-                    runbook.source_detection_run_id
-                    != self.anomaly_report.run_id
-                ):
-                    raise ValueError(
-                        "Runbook references an incorrect detection run."
-                    )
+                if runbook.source_detection_run_id != self.anomaly_report.run_id:
+                    raise ValueError("Runbook references an incorrect detection run.")
 
         if self.executor_control_report is not None:
             if self.diagnostic_report is None or not self.runbooks:
-                raise ValueError(
-                    "Executor-Control results require diagnostic and runbook reports."
-                )
+                raise ValueError("Executor-Control results require diagnostic and runbook reports.")
 
-            pipeline_runbook_ids = {
-                runbook.runbook_id for runbook in self.runbooks
-            }
-            execution_runbook_ids = set(
-                self.executor_control_report.execution_report.runbook_ids
-            )
+            pipeline_runbook_ids = {runbook.runbook_id for runbook in self.runbooks}
+            execution_runbook_ids = set(self.executor_control_report.execution_report.runbook_ids)
 
             if execution_runbook_ids != pipeline_runbook_ids:
                 raise ValueError(
-                    "Executor-Control references runbooks outside "
-                    "or missing from this pipeline."
+                    "Executor-Control references runbooks outside or missing from this pipeline."
                 )
 
         if self.status == PipelineStatus.FAILED:
             if self.failed_stage is None or not self.error:
-                raise ValueError(
-                    "Failed pipelines must include a failed stage and an error."
-                )
+                raise ValueError("Failed pipelines must include a failed stage and an error.")
         elif self.failed_stage is not None or self.error is not None:
-            raise ValueError(
-                "Successful or degraded pipelines cannot contain failure details."
-            )
+            raise ValueError("Successful or degraded pipelines cannot contain failure details.")
 
         return self

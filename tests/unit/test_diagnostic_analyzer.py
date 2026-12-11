@@ -49,17 +49,13 @@ def make_incident(anomalies, health=None):
 
 
 def test_analyzes_memory_pressure():
-    incident = make_incident([
-        make_anomaly("astronomy-db", "memory_utilization_ratio")
-    ])
+    incident = make_incident([make_anomaly("astronomy-db", "memory_utilization_ratio")])
 
     candidates = DiagnosticAnalyzer().analyze(incident)
 
     assert len(candidates) == 1
     assert candidates[0].code == "MEMORY_PRESSURE"
-    assert candidates[0].affected_resources == (
-        "container:astronomy-db",
-    )
+    assert candidates[0].affected_resources == ("container:astronomy-db",)
 
 
 def test_oom_event_generates_memory_pressure_hypothesis():
@@ -84,21 +80,15 @@ def test_oom_event_generates_memory_pressure_hypothesis():
     assert "MEMORY_PRESSURE" in codes
     assert "CPU_PRESSURE" in codes
 
-    memory_candidate = next(
-        item for item in candidates
-        if item.code == "MEMORY_PRESSURE"
-    )
+    memory_candidate = next(item for item in candidates if item.code == "MEMORY_PRESSURE")
 
     assert any(
-        evidence.source == DiagnosticEvidenceSource.HEALTH
-        for evidence in memory_candidate.evidence
+        evidence.source == DiagnosticEvidenceSource.HEALTH for evidence in memory_candidate.evidence
     )
 
 
 def test_analyzes_cpu_pressure():
-    incident = make_incident([
-        make_anomaly("astronomy-db", "cpu_utilization_percent")
-    ])
+    incident = make_incident([make_anomaly("astronomy-db", "cpu_utilization_percent")])
 
     candidates = DiagnosticAnalyzer().analyze(incident)
 
@@ -106,18 +96,20 @@ def test_analyzes_cpu_pressure():
 
 
 def test_analyzes_service_degradation():
-    incident = make_incident([
-        make_anomaly(
-            "frontend",
-            "error_rate_percent",
-            ResourceType.SERVICE,
-        ),
-        make_anomaly(
-            "frontend",
-            "latency_p95_ms",
-            ResourceType.SERVICE,
-        ),
-    ])
+    incident = make_incident(
+        [
+            make_anomaly(
+                "frontend",
+                "error_rate_percent",
+                ResourceType.SERVICE,
+            ),
+            make_anomaly(
+                "frontend",
+                "latency_p95_ms",
+                ResourceType.SERVICE,
+            ),
+        ]
+    )
 
     candidates = DiagnosticAnalyzer().analyze(incident)
 
@@ -136,9 +128,7 @@ def test_analyzes_container_health_degradation():
         }
     )
 
-    incident = make_incident([
-        make_anomaly("checkout", "cpu_utilization_percent")
-    ], health)
+    incident = make_incident([make_anomaly("checkout", "cpu_utilization_percent")], health)
 
     candidates = DiagnosticAnalyzer().analyze(incident)
 
@@ -149,9 +139,7 @@ def test_analyzes_container_health_degradation():
 
 
 def test_unknown_metric_is_not_discarded():
-    incident = make_incident([
-        make_anomaly("astronomy-db", "custom_metric")
-    ])
+    incident = make_incident([make_anomaly("astronomy-db", "custom_metric")])
 
     candidates = DiagnosticAnalyzer().analyze(incident)
 
@@ -167,21 +155,19 @@ def test_analyzer_does_not_invent_findings():
 
 
 def test_memory_candidate_does_not_include_unrelated_cpu_evidence():
-    incident = make_incident([
-        make_anomaly("astronomy-db", "memory_utilization_ratio"),
-        make_anomaly("astronomy-db", "cpu_utilization_percent"),
-    ])
+    incident = make_incident(
+        [
+            make_anomaly("astronomy-db", "memory_utilization_ratio"),
+            make_anomaly("astronomy-db", "cpu_utilization_percent"),
+        ]
+    )
 
     candidates = DiagnosticAnalyzer().analyze(incident)
 
-    memory_candidate = next(
-        item for item in candidates
-        if item.code == "MEMORY_PRESSURE"
-    )
+    memory_candidate = next(item for item in candidates if item.code == "MEMORY_PRESSURE")
 
     assert all(
-        evidence.metric_name != "cpu_utilization_percent"
-        for evidence in memory_candidate.evidence
+        evidence.metric_name != "cpu_utilization_percent" for evidence in memory_candidate.evidence
     )
 
 
@@ -212,13 +198,9 @@ def test_threshold_memory_anomaly_generates_memory_pressure():
         "memory_utilization_ratio",
     )
 
-    candidates = DiagnosticAnalyzer().analyze(
-        make_incident([anomaly])
-    )
+    candidates = DiagnosticAnalyzer().analyze(make_incident([anomaly]))
 
-    assert [item.code for item in candidates] == [
-        "MEMORY_PRESSURE"
-    ]
+    assert [item.code for item in candidates] == ["MEMORY_PRESSURE"]
 
 
 def test_unhealthy_container_without_anomaly_generates_diagnosis():

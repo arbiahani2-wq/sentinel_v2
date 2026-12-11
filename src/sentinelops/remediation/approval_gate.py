@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
+from uuid import UUID
 
 from sentinelops.models.execution import (
     ApprovalDecision,
@@ -16,6 +17,32 @@ class ApproverAuthorizer(Protocol):
 
     def is_authorized(self, approver_id: str) -> bool:
         """Return whether the identity can approve remediation actions."""
+
+
+class ConsumedApprovalStore(Protocol):
+    """Persistence interface for one-time human approval consumption."""
+
+    def has_consumed(self, approval_id: UUID) -> bool:
+        """Return whether an approval ID has already been consumed."""
+
+    def try_consume(self, decision: ApprovalDecision) -> bool:
+        """Atomically record an approval decision if not already consumed."""
+
+
+class InMemoryConsumedApprovalStore:
+    """Default in-memory store for one-time approval consumption."""
+
+    def __init__(self) -> None:
+        self._consumed_ids: set[UUID] = set()
+
+    def has_consumed(self, approval_id: UUID) -> bool:
+        return approval_id in self._consumed_ids
+
+    def try_consume(self, decision: ApprovalDecision) -> bool:
+        if decision.approval_id in self._consumed_ids:
+            return False
+        self._consumed_ids.add(decision.approval_id)
+        return True
 
 
 class ApprovalGateError(PermissionError):
@@ -55,6 +82,7 @@ class ApprovalGate:
         *,
         max_age_seconds: int = 900,
         clock: Callable[[], datetime] | None = None,
+        consumed_store: ConsumedApprovalStore | None = None,
     ) -> None:
         if (
             not isinstance(max_age_seconds, int)
@@ -66,7 +94,9 @@ class ApprovalGate:
         self._authorizer = authorizer
         self._max_age = timedelta(seconds=max_age_seconds)
         self._clock = clock or (lambda: datetime.now(UTC))
-        self._consumed_approval_ids: set = set()
+        self._consumed_store: ConsumedApprovalStore = (
+            consumed_store if consumed_store is not None else InMemoryConsumedApprovalStore()
+        )
 
     def authorize(
         self,
@@ -80,20 +110,15 @@ class ApprovalGate:
         if not approval_required:
             if decision is not None:
                 raise ApprovalGateError(
-                    "An approval was provided for an operation that "
-                    "does not require approval."
+                    "An approval was provided for an operation that does not require approval."
                 )
             return None
 
         if decision is None:
-            raise ApprovalRequiredError(
-                "Human approval is required before execution."
-            )
+            raise ApprovalRequiredError("Human approval is required before execution.")
 
         if not isinstance(decision, ApprovalDecision):
-            raise ApprovalIntentMismatchError(
-                "A valid ApprovalDecision is required."
-            )
+            raise ApprovalIntentMismatchError("A valid ApprovalDecision is required.")
 
         expected_identity = (
             request.execution_id,
@@ -117,38 +142,27 @@ class ApprovalGate:
             )
 
         if not self._authorizer.is_authorized(decision.decided_by):
-            raise ApproverNotAuthorizedError(
-                f"Approver '{decision.decided_by}' is not authorized."
-            )
+            raise ApproverNotAuthorizedError(f"Approver '{decision.decided_by}' is not authorized.")
 
         now = self._clock()
 
         if now.tzinfo is None or now.utcoffset() is None:
-            raise ApprovalGateError(
-                "Approval gate clock must return a timezone-aware datetime."
-            )
+            raise ApprovalGateError("Approval gate clock must return a timezone-aware datetime.")
 
         if decision.decided_at > now:
-            raise ApprovalExpiredError(
-                "Approval timestamp is in the future."
-            )
+            raise ApprovalExpiredError("Approval timestamp is in the future.")
 
         if now - decision.decided_at > self._max_age:
-            raise ApprovalExpiredError(
-                "Approval has expired."
-            )
+            raise ApprovalExpiredError("Approval has expired.")
 
-        if decision.approval_id in self._consumed_approval_ids:
-            raise ApprovalReplayError(
-                "Approval decision has already been consumed."
-            )
+        if self._consumed_store.has_consumed(decision.approval_id):
+            raise ApprovalReplayError("Approval decision has already been consumed.")
 
-        # Consume both approved and rejected decisions exactly once.
-        self._consumed_approval_ids.add(decision.approval_id)
+        # Consume both approved and rejected decisions atomically once.
+        if not self._consumed_store.try_consume(decision):
+            raise ApprovalReplayError("Approval decision has already been consumed.")
 
         if decision.outcome == ApprovalOutcome.REJECTED:
-            raise ApprovalRejectedError(
-                "Human approval was rejected."
-            )
+            raise ApprovalRejectedError("Human approval was rejected.")
 
         return decision

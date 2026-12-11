@@ -1,4 +1,3 @@
-
 from datetime import UTC, datetime
 
 import pytest
@@ -90,10 +89,7 @@ async def test_agent_2_output_generates_agent_3_runbooks():
     assert diagnostic_report.diagnostic_status == "findings"
     assert diagnostic_report.execution_status == "success"
 
-    hypothesis_codes = {
-        hypothesis.code
-        for hypothesis in diagnostic_report.hypotheses
-    }
+    hypothesis_codes = {hypothesis.code for hypothesis in diagnostic_report.hypotheses}
 
     assert hypothesis_codes == {
         "MEMORY_PRESSURE",
@@ -106,10 +102,7 @@ async def test_agent_2_output_generates_agent_3_runbooks():
     # 5. Validate Agent 3 output.
     assert len(runbooks) == 2
 
-    runbooks_by_code = {
-        runbook.hypothesis.code: runbook
-        for runbook in runbooks
-    }
+    runbooks_by_code = {runbook.hypothesis.code: runbook for runbook in runbooks}
 
     for code in hypothesis_codes:
         runbook = runbooks_by_code[code]
@@ -123,10 +116,7 @@ async def test_agent_2_output_generates_agent_3_runbooks():
 
         # Preserve anomaly references.
         for step in runbook.steps:
-            assert (
-                step.related_anomaly_ids
-                == runbook.hypothesis.anomaly_ids
-            )
+            assert step.related_anomaly_ids == runbook.hypothesis.anomaly_ids
 
         assert runbook.hypothesis.evidence
 

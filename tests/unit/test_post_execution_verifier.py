@@ -67,11 +67,7 @@ def make_runbook(affected_resources=None):
         title="Potential CPU pressure",
         summary="Abnormal CPU utilization detected.",
         confidence=DiagnosticConfidence.HIGH,
-        affected_resources=(
-            affected_resources
-            if affected_resources is not None
-            else [RESOURCE]
-        ),
+        affected_resources=(affected_resources if affected_resources is not None else [RESOURCE]),
         anomaly_ids=[anomaly_id],
         evidence=[
             DiagnosticEvidence(
@@ -163,11 +159,7 @@ def make_execution_report(
         started_at=now - timedelta(seconds=5),
         completed_at=now,
         duration_ms=200.0,
-        error=(
-            "Synthetic execution failure."
-            if status == ExecutionStatus.FAILED
-            else None
-        ),
+        error=("Synthetic execution failure." if status == ExecutionStatus.FAILED else None),
     )
 
 
@@ -328,9 +320,7 @@ async def test_health_collection_failure_is_unknown():
     runbook = make_runbook()
     execution = make_execution_report(runbook, now=now)
 
-    provider = FakeHealthProvider(
-        error=RuntimeError("Synthetic health collection failure.")
-    )
+    provider = FakeHealthProvider(error=RuntimeError("Synthetic health collection failure."))
 
     verifier = PostExecutionVerifier(provider, clock=lambda: now)
     report = await verifier.verify(execution, [runbook])
@@ -418,3 +408,27 @@ async def test_no_affected_resources_is_unknown():
     report = await verifier.verify(execution, [runbook])
 
     assert report.step_results[0].status == VerificationStatus.UNKNOWN
+
+
+@pytest.mark.asyncio
+async def test_fresh_snapshot_created_during_collect_is_verified():
+    runbook = make_runbook()
+    execution = make_execution_report(runbook)
+
+    class LiveClockProvider:
+        async def collect(self) -> HealthSnapshot:
+            return HealthSnapshot(
+                overall_status=HealthStatus.HEALTHY,
+                components={
+                    RESOURCE: HealthCheck(
+                        status=HealthStatus.HEALTHY,
+                        message="Healthy after action.",
+                    )
+                },
+            )
+
+    verifier = PostExecutionVerifier(LiveClockProvider())
+    report = await verifier.verify(execution, [runbook])
+
+    assert report.overall_status == VerificationReportStatus.VERIFIED
+    assert report.step_results[0].status == VerificationStatus.VERIFIED

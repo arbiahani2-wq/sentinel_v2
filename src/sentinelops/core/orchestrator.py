@@ -58,10 +58,12 @@ class ExecutorControlProtocol(Protocol):
         runbooks: list[RunbookReport],
         *,
         mode: ExecutionMode,
+        execution_id: UUID | None = None,
         approvals: Mapping[
             tuple[UUID, str],
             ApprovalDecision,
-        ] | None,
+        ]
+        | None = None,
     ) -> ExecutorControlReport:
         """Execute runbooks and verify the resulting infrastructure state."""
 
@@ -85,10 +87,12 @@ class SentinelOpsOrchestrator:
         self,
         *,
         execution_mode: ExecutionMode = ExecutionMode.DRY_RUN,
+        execution_id: UUID | None = None,
         approvals: Mapping[
             tuple[UUID, str],
             ApprovalDecision,
-        ] | None = None,
+        ]
+        | None = None,
     ) -> PipelineReport:
         """Execute the configured agents sequentially."""
 
@@ -113,9 +117,7 @@ class SentinelOpsOrchestrator:
 
         # Stage 2: Incident diagnosis.
         try:
-            diagnostic_report = await self._diagnostician.run(
-                anomaly_report
-            )
+            diagnostic_report = await self._diagnostician.run(anomaly_report)
         except Exception as exc:
             return self._build_failed_report(
                 stage=PipelineStage.DIAGNOSIS,
@@ -127,9 +129,7 @@ class SentinelOpsOrchestrator:
 
         # Stage 3: Runbook generation.
         try:
-            runbooks = await self._runbook_generator.run(
-                diagnostic_report
-            )
+            runbooks = await self._runbook_generator.run(diagnostic_report)
         except Exception as exc:
             return self._build_failed_report(
                 stage=PipelineStage.RUNBOOK_GENERATION,
@@ -144,12 +144,11 @@ class SentinelOpsOrchestrator:
         # Do not call the execution engine when there are no runbooks.
         if self._executor_control_agent is not None and runbooks:
             try:
-                executor_control_report = (
-                    await self._executor_control_agent.run(
-                        runbooks,
-                        mode=execution_mode,
-                        approvals=approvals,
-                    )
+                executor_control_report = await self._run_executor_control(
+                    runbooks,
+                    mode=execution_mode,
+                    execution_id=execution_id,
+                    approvals=approvals,
                 )
             except Exception as exc:
                 return self._build_failed_report(
@@ -162,42 +161,11 @@ class SentinelOpsOrchestrator:
                     runbooks=runbooks,
                 )
 
-        degraded = (
-            anomaly_report.execution_status == "degraded"
-            or diagnostic_report.execution_status == "degraded"
-            or diagnostic_report.diagnostic_status == "inconclusive"
-            or any(
-                runbook.status == RunbookStatus.BLOCKED
-                for runbook in runbooks
-            )
-        )
-
-        if executor_control_report is not None:
-            execution_status = (
-                executor_control_report.execution_report.status
-            )
-
-            if execution_status not in {
-                ExecutionStatus.DRY_RUN,
-                ExecutionStatus.SUCCESS,
-            }:
-                degraded = True
-
-            verification_report = (
-                executor_control_report.verification_report
-            )
-
-            if (
-                verification_report is not None
-                and verification_report.overall_status
-                != VerificationReportStatus.VERIFIED
-            ):
-                degraded = True
-
-        status = (
-            PipelineStatus.DEGRADED
-            if degraded
-            else PipelineStatus.SUCCESS
+        status = self._resolve_pipeline_status(
+            anomaly_report=anomaly_report,
+            diagnostic_report=diagnostic_report,
+            runbooks=runbooks,
+            executor_control_report=executor_control_report,
         )
 
         return self._build_report(
@@ -209,6 +177,132 @@ class SentinelOpsOrchestrator:
             runbooks=runbooks,
             executor_control_report=executor_control_report,
         )
+
+    async def resume_execution(
+        self,
+        pipeline_report: PipelineReport,
+        *,
+        execution_mode: ExecutionMode = ExecutionMode.LIVE,
+        execution_id: UUID | None = None,
+        approvals: Mapping[
+            tuple[UUID, str],
+            ApprovalDecision,
+        ]
+        | None = None,
+    ) -> PipelineReport:
+        """Run or resume Stage 4 on previously generated runbooks."""
+
+        if self._executor_control_agent is None:
+            raise ValueError("Executor-Control agent is not configured.")
+
+        if (
+            pipeline_report.anomaly_report is None
+            or pipeline_report.diagnostic_report is None
+            or not pipeline_report.runbooks
+        ):
+            raise ValueError(
+                "Pipeline report must contain anomaly, diagnostic, and runbook outputs."
+            )
+
+        started_at = datetime.now(UTC)
+        timer_start = perf_counter()
+
+        target_execution_id = execution_id
+        if target_execution_id is None and pipeline_report.executor_control_report is not None:
+            target_execution_id = (
+                pipeline_report.executor_control_report.execution_report.execution_id
+            )
+
+        try:
+            executor_control_report = await self._run_executor_control(
+                pipeline_report.runbooks,
+                mode=execution_mode,
+                execution_id=target_execution_id,
+                approvals=approvals,
+            )
+        except Exception as exc:
+            return self._build_failed_report(
+                stage=PipelineStage.EXECUTOR_CONTROL,
+                error=exc,
+                started_at=started_at,
+                timer_start=timer_start,
+                anomaly_report=pipeline_report.anomaly_report,
+                diagnostic_report=pipeline_report.diagnostic_report,
+                runbooks=pipeline_report.runbooks,
+            )
+
+        status = self._resolve_pipeline_status(
+            anomaly_report=pipeline_report.anomaly_report,
+            diagnostic_report=pipeline_report.diagnostic_report,
+            runbooks=pipeline_report.runbooks,
+            executor_control_report=executor_control_report,
+        )
+
+        return self._build_report(
+            status=status,
+            started_at=started_at,
+            timer_start=timer_start,
+            anomaly_report=pipeline_report.anomaly_report,
+            diagnostic_report=pipeline_report.diagnostic_report,
+            runbooks=pipeline_report.runbooks,
+            executor_control_report=executor_control_report,
+        )
+
+    async def _run_executor_control(
+        self,
+        runbooks: list[RunbookReport],
+        *,
+        mode: ExecutionMode,
+        execution_id: UUID | None,
+        approvals: Mapping[tuple[UUID, str], ApprovalDecision] | None,
+    ) -> ExecutorControlReport:
+        if execution_id is None:
+            return await self._executor_control_agent.run(
+                runbooks,
+                mode=mode,
+                approvals=approvals,
+            )
+
+        return await self._executor_control_agent.run(
+            runbooks,
+            mode=mode,
+            execution_id=execution_id,
+            approvals=approvals,
+        )
+
+    @staticmethod
+    def _resolve_pipeline_status(
+        *,
+        anomaly_report: AnomalyDetectionReport,
+        diagnostic_report: DiagnosticReport,
+        runbooks: list[RunbookReport],
+        executor_control_report: ExecutorControlReport | None,
+    ) -> PipelineStatus:
+        degraded = (
+            anomaly_report.execution_status == "degraded"
+            or diagnostic_report.execution_status == "degraded"
+            or diagnostic_report.diagnostic_status == "inconclusive"
+            or any(runbook.status == RunbookStatus.BLOCKED for runbook in runbooks)
+        )
+
+        if executor_control_report is not None:
+            execution_status = executor_control_report.execution_report.status
+
+            if execution_status not in {
+                ExecutionStatus.DRY_RUN,
+                ExecutionStatus.SUCCESS,
+            }:
+                degraded = True
+
+            verification_report = executor_control_report.verification_report
+
+            if (
+                verification_report is not None
+                and verification_report.overall_status != VerificationReportStatus.VERIFIED
+            ):
+                degraded = True
+
+        return PipelineStatus.DEGRADED if degraded else PipelineStatus.SUCCESS
 
     def _build_failed_report(
         self,

@@ -17,6 +17,16 @@ class HealthProvider(Protocol):
         """Collect the current infrastructure health."""
 
 
+class DiagnosticEnricherProtocol(Protocol):
+    """Interface expected from an optional diagnostic enricher."""
+
+    async def enrich(
+        self,
+        report: DiagnosticReport,
+    ) -> DiagnosticReport:
+        """Enrich a deterministic diagnostic report."""
+
+
 class DiagnosticianAgentError(RuntimeError):
     """Raised when the Diagnostician cannot complete its analysis."""
 
@@ -36,19 +46,17 @@ class DiagnosticianAgent:
         correlator: AnomalyCorrelator | None = None,
         analyzer: DiagnosticAnalyzer | None = None,
         confidence_evaluator: DiagnosticConfidenceEvaluator | None = None,
+        enricher: DiagnosticEnricherProtocol | None = None,
     ) -> None:
         self._health_provider = health_provider
-        self._correlator = (
-            correlator if correlator is not None else AnomalyCorrelator()
-        )
-        self._analyzer = (
-            analyzer if analyzer is not None else DiagnosticAnalyzer()
-        )
+        self._correlator = correlator if correlator is not None else AnomalyCorrelator()
+        self._analyzer = analyzer if analyzer is not None else DiagnosticAnalyzer()
         self._confidence_evaluator = (
             confidence_evaluator
             if confidence_evaluator is not None
             else DiagnosticConfidenceEvaluator()
         )
+        self._enricher = enricher
 
     async def run(
         self,
@@ -103,17 +111,14 @@ class DiagnosticianAgent:
         # 6. Propagate incomplete input or unavailable health information.
         execution_status = (
             "degraded"
-            if (
-                anomaly_report.execution_status == "degraded"
-                or health_status == "unavailable"
-            )
+            if (anomaly_report.execution_status == "degraded" or health_status == "unavailable")
             else "success"
         )
 
         completed_at = datetime.now(UTC)
         duration_ms = (perf_counter() - timer_start) * 1000
 
-        return DiagnosticReport(
+        report = DiagnosticReport(
             agent_name=self.name,
             source_run_id=anomaly_report.run_id,
             execution_status=execution_status,
@@ -126,3 +131,8 @@ class DiagnosticianAgent:
             anomaly_count=anomaly_report.anomaly_count,
             hypotheses=hypotheses,
         )
+
+        if self._enricher is not None and report.diagnostic_status == "findings":
+            report = await self._enricher.enrich(report)
+
+        return report

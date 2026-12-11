@@ -91,10 +91,7 @@ class OllamaClient:
 
         except httpx.HTTPStatusError as exc:
             status_code = exc.response.status_code
-            retryable = (
-                status_code in {408, 429}
-                or status_code >= 500
-            )
+            retryable = status_code in {408, 429} or status_code >= 500
 
             raise OllamaClientError(
                 f"Ollama returned HTTP {status_code}.",
@@ -123,22 +120,16 @@ class OllamaClient:
             ) from exc
 
         if not isinstance(data, dict):
-            raise OllamaClientError(
-                "Ollama returned an invalid response structure."
-            )
+            raise OllamaClientError("Ollama returned an invalid response structure.")
 
         message = data.get("message")
 
         if not isinstance(message, dict):
-            raise OllamaClientError(
-                "Ollama response does not contain a message."
-            )
+            raise OllamaClientError("Ollama response does not contain a message.")
 
         content = message.get("content")
 
         if not isinstance(content, str) or not content.strip():
-            raise OllamaClientError(
-                "Ollama returned empty assistant content."
-            )
+            raise OllamaClientError("Ollama returned empty assistant content.")
 
         return content.strip()

@@ -132,9 +132,7 @@ class DiagnosticAnalyzer:
                     )
                 )
 
-            anomaly_metrics = {
-                anomaly.metric_name for anomaly in anomalies
-            }
+            anomaly_metrics = {anomaly.metric_name for anomaly in anomalies}
 
             # Rule 3: Abnormal CPU utilization.
             if anomaly_metrics & self.CPU_METRICS:
@@ -168,8 +166,7 @@ class DiagnosticAnalyzer:
                         code="SERVICE_DEGRADATION",
                         title="Potential service degradation",
                         summary=(
-                            "An abnormal HTTP latency or error-rate "
-                            "observation was detected."
+                            "An abnormal HTTP latency or error-rate observation was detected."
                         ),
                         relevant_metrics=self.SERVICE_METRICS,
                         allowed_anomaly_methods=None,
@@ -187,11 +184,7 @@ class DiagnosticAnalyzer:
                 )
 
             # Rule 5: Health-only or anomaly-associated container failures.
-            if (
-                incident.resource_type.value == "container"
-                and health_degraded
-                and not oom_detected
-            ):
+            if incident.resource_type.value == "container" and health_degraded and not oom_detected:
                 health_evidence = tuple(
                     evidence
                     for evidence in incident.evidence
@@ -203,10 +196,7 @@ class DiagnosticAnalyzer:
                         incident,
                         code="CONTAINER_HEALTH_DEGRADATION",
                         title="Container health degradation",
-                        summary=(
-                            "Docker reports an unhealthy or degraded "
-                            "container state."
-                        ),
+                        summary=("Docker reports an unhealthy or degraded container state."),
                         evidence=health_evidence,
                         missing_information=[
                             "Recent container lifecycle events.",
@@ -221,11 +211,7 @@ class DiagnosticAnalyzer:
                 )
 
             # Rule 6: Preserve anomalies without a matching rule.
-            known_metrics = (
-                self.MEMORY_METRICS
-                | self.CPU_METRICS
-                | self.SERVICE_METRICS
-            )
+            known_metrics = self.MEMORY_METRICS | self.CPU_METRICS | self.SERVICE_METRICS
             unknown_metrics = anomaly_metrics - known_metrics
 
             if unknown_metrics:
@@ -278,10 +264,7 @@ class DiagnosticAnalyzer:
                     continue
 
                 method = evidence.details.get("detection_method")
-                if (
-                    allowed_anomaly_methods is not None
-                    and method not in allowed_anomaly_methods
-                ):
+                if allowed_anomaly_methods is not None and method not in allowed_anomaly_methods:
                     continue
 
                 selected_evidence.append(evidence)
@@ -318,20 +301,14 @@ class DiagnosticAnalyzer:
         recommended_checks: list[str],
     ) -> DiagnosticCandidate:
         anomaly_ids = tuple(
-            dict.fromkeys(
-                item.anomaly_id
-                for item in evidence
-                if item.anomaly_id is not None
-            )
+            dict.fromkeys(item.anomaly_id for item in evidence if item.anomaly_id is not None)
         )
 
         return DiagnosticCandidate(
             code=code,
             title=title,
             summary=summary,
-            affected_resources=(
-                f"{incident.resource_type.value}:{incident.resource_name}",
-            ),
+            affected_resources=(f"{incident.resource_type.value}:{incident.resource_name}",),
             anomaly_ids=anomaly_ids,
             evidence=evidence,
             missing_information=tuple(missing_information),

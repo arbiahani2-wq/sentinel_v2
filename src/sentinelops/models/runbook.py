@@ -1,4 +1,3 @@
-
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Literal, Self
@@ -90,19 +89,10 @@ class RunbookStep(BaseModel):
             RunbookRiskLevel.CRITICAL,
         }
 
-        if (
-            self.step_type in dangerous_types
-            and not self.action_ref
-        ):
-            raise ValueError(
-                "Remediation and rollback steps require "
-                "a trusted action_ref."
-            )
+        if self.step_type in dangerous_types and not self.action_ref:
+            raise ValueError("Remediation and rollback steps require a trusted action_ref.")
 
-        if (
-            self.step_type in dangerous_types
-            or self.risk_level in dangerous_risks
-        ):
+        if self.step_type in dangerous_types or self.risk_level in dangerous_risks:
             self.requires_human_approval = True
 
         return self
@@ -124,9 +114,7 @@ class RunbookReport(BaseModel):
     source_diagnostic_run_id: UUID
     source_detection_run_id: UUID
 
-    generated_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC)
-    )
+    generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     # Preserve the original diagnostic hypothesis and its evidence.
     hypothesis: IncidentHypothesis
@@ -142,9 +130,7 @@ class RunbookReport(BaseModel):
     human_approval_required: bool = False
 
     # Optional LLM enrichment metadata.
-    enrichment_status: RunbookEnrichmentStatus = (
-        RunbookEnrichmentStatus.NOT_REQUESTED
-    )
+    enrichment_status: RunbookEnrichmentStatus = RunbookEnrichmentStatus.NOT_REQUESTED
     enrichment_attempts: int = Field(default=0, ge=0, le=3)
     enrichment: RunbookEnrichment | None = None
     enrichment_error: str | None = Field(default=None, max_length=1000)
@@ -160,23 +146,16 @@ class RunbookReport(BaseModel):
                 or self.enrichment_error is not None
             ):
                 raise ValueError(
-                    "Not-requested enrichment cannot contain attempts, "
-                    "content or errors."
+                    "Not-requested enrichment cannot contain attempts, content or errors."
                 )
 
         elif self.enrichment_status == RunbookEnrichmentStatus.SUCCESS:
             if not 1 <= self.enrichment_attempts <= 3:
-                raise ValueError(
-                    "Successful enrichment requires 1 to 3 attempts."
-                )
+                raise ValueError("Successful enrichment requires 1 to 3 attempts.")
             if self.enrichment is None:
-                raise ValueError(
-                    "Successful enrichment requires enrichment content."
-                )
+                raise ValueError("Successful enrichment requires enrichment content.")
             if self.enrichment_error is not None:
-                raise ValueError(
-                    "Successful enrichment cannot contain an error."
-                )
+                raise ValueError("Successful enrichment cannot contain an error.")
 
             valid_step_ids = {step.step_id for step in self.steps}
             unknown_step_ids = {
@@ -186,26 +165,16 @@ class RunbookReport(BaseModel):
             }
             if unknown_step_ids:
                 raise ValueError(
-                    "Enrichment references unknown runbook steps: "
-                    f"{sorted(unknown_step_ids)}"
+                    f"Enrichment references unknown runbook steps: {sorted(unknown_step_ids)}"
                 )
 
         elif self.enrichment_status == RunbookEnrichmentStatus.FALLBACK:
             if not 1 <= self.enrichment_attempts <= 3:
-                raise ValueError(
-                    "Fallback requires 1 to 3 attempts."
-                )
+                raise ValueError("Fallback requires 1 to 3 attempts.")
             if self.enrichment is not None:
-                raise ValueError(
-                    "Fallback must preserve the deterministic runbook."
-                )
-            if (
-                self.enrichment_error is None
-                or not self.enrichment_error.strip()
-            ):
-                raise ValueError(
-                    "Fallback requires an explanatory error."
-                )
+                raise ValueError("Fallback must preserve the deterministic runbook.")
+            if self.enrichment_error is None or not self.enrichment_error.strip():
+                raise ValueError("Fallback requires an explanatory error.")
 
         return self
 
@@ -215,16 +184,12 @@ class RunbookReport(BaseModel):
         step_ids = [step.step_id for step in self.steps]
 
         if len(step_ids) != len(set(step_ids)):
-            raise ValueError(
-                "Runbook step IDs must be unique."
-            )
+            raise ValueError("Runbook step IDs must be unique.")
 
         # An empty runbook cannot be sent for review.
         if not self.steps:
             if "No safe runbook steps generated." not in self.blockers:
-                self.blockers.append(
-                    "No safe runbook steps generated."
-                )
+                self.blockers.append("No safe runbook steps generated.")
 
         # Calculate the maximum risk from all proposed steps.
         risk_order = {
@@ -241,9 +206,8 @@ class RunbookReport(BaseModel):
             )
 
         # Approval is required if at least one step requires it.
-        self.human_approval_required = (
-            self.human_approval_required
-            or any(step.requires_human_approval for step in self.steps)
+        self.human_approval_required = self.human_approval_required or any(
+            step.requires_human_approval for step in self.steps
         )
 
         # Derive report status.

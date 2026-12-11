@@ -59,10 +59,7 @@ class AnomalyCorrelator:
             grouped.items(),
             key=lambda item: (item[0][0].value, item[0][1]),
         ):
-            evidence = [
-                self._anomaly_evidence(anomaly)
-                for anomaly in anomalies
-            ]
+            evidence = [self._anomaly_evidence(anomaly) for anomaly in anomalies]
 
             evidence.extend(
                 self._collect_metric_evidence(
@@ -127,24 +124,36 @@ class AnomalyCorrelator:
                 return evidence
 
             cls._append_metric(
-                evidence, resource_type, resource_name,
+                evidence,
+                resource_type,
+                resource_name,
                 "cpu_utilization_percent",
-                metrics.cpu_utilization_percent, "%",
+                metrics.cpu_utilization_percent,
+                "%",
             )
             cls._append_metric(
-                evidence, resource_type, resource_name,
+                evidence,
+                resource_type,
+                resource_name,
                 "memory_usage_bytes",
-                metrics.memory_usage_bytes, "bytes",
+                metrics.memory_usage_bytes,
+                "bytes",
             )
             cls._append_metric(
-                evidence, resource_type, resource_name,
+                evidence,
+                resource_type,
+                resource_name,
                 "memory_limit_bytes",
-                metrics.memory_limit_bytes, "bytes",
+                metrics.memory_limit_bytes,
+                "bytes",
             )
             cls._append_metric(
-                evidence, resource_type, resource_name,
+                evidence,
+                resource_type,
+                resource_name,
                 "memory_utilization_ratio",
-                metrics.memory_utilization_ratio, "ratio",
+                metrics.memory_utilization_ratio,
+                "ratio",
             )
 
         elif resource_type == ResourceType.SERVICE:
@@ -154,19 +163,28 @@ class AnomalyCorrelator:
                 return evidence
 
             cls._append_metric(
-                evidence, resource_type, resource_name,
+                evidence,
+                resource_type,
+                resource_name,
                 "request_rate_per_second",
-                metrics.request_rate_per_second, "requests/second",
+                metrics.request_rate_per_second,
+                "requests/second",
             )
             cls._append_metric(
-                evidence, resource_type, resource_name,
+                evidence,
+                resource_type,
+                resource_name,
                 "error_rate_percent",
-                metrics.error_rate_percent, "%",
+                metrics.error_rate_percent,
+                "%",
             )
             cls._append_metric(
-                evidence, resource_type, resource_name,
+                evidence,
+                resource_type,
+                resource_name,
                 "latency_p95_ms",
-                metrics.latency_p95_ms, "ms",
+                metrics.latency_p95_ms,
+                "ms",
             )
 
         return evidence
@@ -184,10 +202,7 @@ class AnomalyCorrelator:
             return
 
         if metric_name == "memory_utilization_ratio":
-            description = (
-                f"Current {metric_name}: {value:.4f} "
-                f"({value * 100:.2f}%)."
-            )
+            description = f"Current {metric_name}: {value:.4f} ({value * 100:.2f}%)."
         else:
             description = f"Current {metric_name}: {value:g} {unit}."
 
@@ -226,10 +241,7 @@ class AnomalyCorrelator:
         return [
             DiagnosticEvidence(
                 source=DiagnosticEvidenceSource.HEALTH,
-                description=(
-                    check.message
-                    or f"Container health status: {check.status.value}"
-                ),
+                description=(check.message or f"Container health status: {check.status.value}"),
                 resource_type=resource_type,
                 resource_name=resource_name,
                 observed_value=check.status.value,

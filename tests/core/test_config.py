@@ -41,3 +41,12 @@ def test_rejects_invalid_ollama_timeout():
 def test_rejects_invalid_num_predict():
     with pytest.raises(ValidationError):
         Settings(_env_file=None, ollama_num_predict=0)
+
+
+def test_storage_and_monitor_defaults_and_validation():
+    settings = Settings(_env_file=None)
+    assert settings.database_path == "sentinelops.db"
+    assert settings.monitor_interval_seconds == 60.0
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, monitor_interval_seconds=0)

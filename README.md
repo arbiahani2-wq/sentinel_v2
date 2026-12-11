@@ -2,9 +2,9 @@
 
 **Intelligent Observability and Supervised AIOps Remediation Platform**
 
-SentinelIOps is a Python-based AIOps project designed to monitor a simulated microservices environment, detect abnormal behavior, support incident diagnosis, and propose controlled remediation actions with human approval.
+SentinelIOps is a Python-based AIOps project designed to monitor a simulated microservices environment, detect abnormal behavior, support incident diagnosis, generate remediation runbooks (with optional local LLM enrichment), and perform controlled remediation with human approval.
 
-The project is being developed incrementally. The current implementation includes the observability and health-monitoring foundation (Phase 1) and four anomaly-detection methods with a central detection engine (Phase 2). The AI agents, orchestration, approval workflow, remediation executor and user-facing API/interface are planned for subsequent phases; they must not be considered implemented yet.
+The project is being developed incrementally. On the `develop` branch, the full backend platform is implemented and tested with in-memory/fake infrastructure doubles: observability and health monitoring (Phase 1), four anomaly-detection methods (Phase 2), the four agents with optional Ollama runbook enrichment (Phase 3), the Python orchestrator, SQLite persistence, and periodic monitoring loop (Phase 4), the allowlisted Docker remediation executor and safety gates (Phase 5), and the FastAPI backend with a supervision/approval web UI (Phase 6). Live end-to-end validation and calibration against a running OpenTelemetry Demo stack (Phase 7) remain to be performed.
 
 ## Project goals
 
@@ -35,13 +35,13 @@ A conventional Python orchestrator coordinates the workflow. It is not a fifth a
 |---|---|---|
 | Phase 1 | Observability, metrics collection and health monitoring | Implemented and tested |
 | Phase 2 | Threshold, Z-Score, EWMA and Isolation Forest detection | Implemented and tested |
-| Phase 3 | Four AI agents and local LLM integration | Planned |
-| Phase 4 | Python orchestration and incident lifecycle | Planned |
-| Phase 5 | Human-approved remediation and controlled Docker execution | Planned |
-| Phase 6 | FastAPI backend and incident interface | Planned |
+| Phase 3 | Four agents (`AnomalyDetector`, `Diagnostician`, `RunbookGenerator`, `ExecutorControl`) and optional Ollama enrichment (`DiagnosticEnricher`, `RunbookEnricher`) | Implemented and tested |
+| Phase 4 | Python orchestration (`SentinelOpsOrchestrator`), SQLite persistence (`SQLiteStore`), and periodic monitoring (`MonitoringRunner`) | Implemented and tested |
+| Phase 5 | Safety controls (`ActionRegistry`, `ApprovalGate`, `ExecutionEngine`, `PostExecutionVerifier`) and allowlisted Docker executors (`restart`, `start`, `stop`, `pause`, `unpause`, `scale_resources`) | Implemented and tested |
+| Phase 6 | FastAPI backend (`src/sentinelops/api/`) and supervision/approval web UI | Implemented and tested |
 | Phase 7 | End-to-end validation, deployment and final demonstration | Planned |
 
-**Validation recorded at the end of Phase 2:** 207 tests passed across the project (63 Phase 1 tests and 144 Phase 2 tests). Ruff checks and formatting checks also passed in the development environment.
+**Validation:** Verified with `pytest`, `ruff check src tests`, and `ruff format --check src tests` (492 passing tests).
 
 ## Architecture overview
 
@@ -57,14 +57,17 @@ flowchart TB
     OTEL -->|OTLP HTTP metrics| PROM[Prometheus]
     PROM --> GRAF[Grafana dashboards]
 
-    subgraph CORE[SentinelIOps Python backend - implemented foundations]
+    subgraph CORE[SentinelIOps Python backend - implemented pipeline]
         PC[PrometheusClient]
-        MC[MetricsCollector]
+        MC[MetricsCollector / HistoryCollector]
         MM[MetricsSnapshot models]
         HC[HealthEngine]
         DC[DockerHealthCollector]
         AD[AnomalyDetectionEngine]
         DET[Threshold / Z-Score / EWMA / Isolation Forest]
+        ORCH[SentinelOpsOrchestrator]
+        AGENTS[4 Agents + Optional Ollama Enricher]
+        CTRL[ApprovalGate + ExecutionEngine + PostExecutionVerifier]
     end
 
     PROM --> PC --> MC --> MM
@@ -72,14 +75,15 @@ flowchart TB
     DOCKER[Docker Engine] --> DC --> HC
     MM --> AD
     DET --> AD
+    AD --> ORCH
+    HC --> ORCH
+    ORCH --> AGENTS --> CTRL
 
-    AD -. future integration .-> ORCH[Python orchestrator]
-    ORCH -.-> AGENTS[Four AI agents]
-    AGENTS -.-> APPROVAL[Human approval]
-    APPROVAL -.-> EXEC[Controlled remediation]
+    CTRL -. Docker executors .-> DOCKER
+    API[FastAPI + Approval UI] --> ORCH
 ```
 
-The dotted connections represent planned integration, not current runtime behavior. Phase 1 and Phase 2 currently provide callable Python components; a continuously running backend workflow and API have not yet been implemented.
+The dotted connection represents runtime interaction with the Docker Engine when `ALLOWED_REMEDIATION_CONTAINERS` is configured.
 
 ## Technology stack
 
@@ -104,40 +108,42 @@ The dotted connections represent planned integration, not current runtime behavi
 
 ```text
 sentinelops-ai/
+├── config/
+│   └── detection_rules.toml
 ├── deploy/
 │   └── docker-compose.otel.yaml
 ├── docs/
 │   ├── phase-1-observability-health-monitoring.md
-│   └── phase-2-anomaly-detection.md
+│   ├── phase-2-anomaly-detection.md
+│   ├── phase-2-diagnostician.md
+│   └── phase-7-validation-deployment.md
 ├── monitoring/
 │   ├── grafana/provisioning/datasources/prometheus.yaml
 │   ├── otel/otelcol-config-base.yaml
 │   ├── otel/otelcol-config-sentinelops.yaml
 │   └── prometheus/prometheus.yml
+├── scripts/
+│   ├── otel_stack.sh
+│   ├── validate_agent1.py
+│   ├── validate_agent2.py
+│   └── validate_pipeline.py
 ├── src/sentinelops/
-│   ├── agents/                 # Reserved for the four future agents
-│   ├── api/                    # Reserved for the future API
-│   ├── collectors/
-│   │   ├── metrics.py
-│   │   └── prometheus.py
+│   ├── agents/                 # AnomalyDetector, Diagnostician, RunbookGenerator, ExecutorControl, factory
+│   ├── api/                    # FastAPI app, schemas, and supervision/approval UI
+│   ├── collectors/             # Prometheus client, metrics and history collectors
+│   ├── core/                   # Settings, detection rules loader, SentinelOpsOrchestrator, SQLiteStore, MonitoringRunner
+│   ├── diagnostics/            # Correlator, analyzer, confidence evaluator
+│   ├── health/                 # Docker and Prometheus health engine
+│   ├── llm/                    # Ollama client, prompts, retry, schemas, DiagnosticEnricher, RunbookEnricher
+│   ├── ml/                     # Threshold, Z-Score, EWMA, Isolation Forest, engine
+│   ├── models/                 # Typed Pydantic v2 models across all stages
+│   └── remediation/            # RunbookCatalog, ActionRegistry, ExecutorRegistry, ApprovalGate, ExecutionEngine, PostExecutionVerifier
+├── tests/
+│   ├── agents/
 │   ├── core/
-│   │   └── config.py
-│   ├── health/
-│   │   ├── docker.py
-│   │   └── engine.py
-│   ├── ml/
-│   │   ├── engine.py
-│   │   ├── ewma.py
-│   │   ├── isolation_forest.py
-│   │   ├── threshold.py
-│   │   └── zscore.py
-│   ├── models/
-│   │   ├── anomaly.py
-│   │   ├── detection.py
-│   │   ├── health.py
-│   │   └── metrics.py
-│   └── remediation/            # Reserved for future remediation components
-├── tests/unit/
+│   ├── integration/
+│   ├── llm/
+│   └── unit/
 ├── .env.example
 └── pyproject.toml
 ```
@@ -148,6 +154,8 @@ The project uses one main Markdown document per phase:
 
 - [Phase 1 — Observability & Health Monitoring](docs/phase-1-observability-health-monitoring.md)
 - [Phase 2 — Anomaly Detection](docs/phase-2-anomaly-detection.md)
+- [Phase 2 — Diagnostician Agent](docs/phase-2-diagnostician.md)
+- [Phase 7 — Validation & Deployment Guide](docs/phase-7-validation-deployment.md)
 
 Each phase document explains its objectives, architecture, implementation, configuration, algorithms, tests, observed behavior and limitations.
 
@@ -172,21 +180,32 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
-Install optional integrations as needed:
+Install optional integrations as needed (`scikit-learn` is included in the base dependencies):
 
 ```bash
 # Docker Engine integration
 python -m pip install -e ".[docker]"
-
-# Machine-learning dependency (Isolation Forest)
-python -m pip install -e ".[ml]"
 ```
 
 The `.env.example` file documents the application settings. Copy it to `.env` and adjust values for the local environment. Do not commit real secrets or machine-specific credentials.
 
 ## Start the monitoring environment
 
-The OpenTelemetry Demo is maintained in a separate repository. From its root directory, combine the upstream Compose file with the SentinelIOps overlay:
+The OpenTelemetry Demo is maintained in a separate repository (`~/opentelemetry-demo`). To save disk and RAM during daily development, use the selective `dev` mode (7 core containers instead of all 22):
+
+```bash
+# Lightweight development subset (recommended daily)
+./scripts/otel_stack.sh dev
+
+# Full OpenTelemetry Demo stack (for final demo / recording)
+./scripts/otel_stack.sh demo
+
+# Inspect running containers or Docker disk usage
+./scripts/otel_stack.sh status
+./scripts/otel_stack.sh disk
+```
+
+Or run `docker compose` manually from `~/opentelemetry-demo`:
 
 ```bash
 cd ~/opentelemetry-demo
@@ -195,15 +214,6 @@ docker compose \
   -f compose.yaml \
   -f ~/sentinelops-ai/deploy/docker-compose.otel.yaml \
   up -d
-```
-
-Inspect the containers:
-
-```bash
-docker compose \
-  -f compose.yaml \
-  -f ~/sentinelops-ai/deploy/docker-compose.otel.yaml \
-  ps
 ```
 
 Development endpoints observed during implementation:
@@ -216,6 +226,24 @@ Development endpoints observed during implementation:
 
 The actual host ports depend on the Compose environment variables.
 
+## Run the FastAPI backend and UI
+
+```bash
+uvicorn sentinelops.api.app:create_default_app --factory --host 0.0.0.0 --port 8000
+```
+
+Configure `ALLOWED_REMEDIATION_CONTAINERS` and `AUTHORIZED_APPROVERS` in `.env` before approving `LIVE` container restarts (both default to empty / fail-closed).
+
+## End-to-end validation script (WSL / Docker)
+
+```bash
+# Safe dry-run against local Prometheus & Docker
+python scripts/validate_pipeline.py --url http://localhost:9090
+
+# Controlled LIVE validation on an allowlisted container
+python scripts/validate_pipeline.py --mode live --allow-container checkout --approver oncall@sentinelops --approve-awaiting
+```
+
 ## Run quality checks and tests
 
 ```bash
@@ -223,8 +251,6 @@ ruff check src tests
 ruff format --check src tests
 pytest -v
 ```
-
-The complete test suite had **207 passing tests** at the end of Phase 2 in the development environment.
 
 ## Safety and design principles
 

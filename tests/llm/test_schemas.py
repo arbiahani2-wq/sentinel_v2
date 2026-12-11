@@ -14,33 +14,29 @@ from sentinelops.llm.schemas import (
 def make_runbook(runbook_id=None, step_ids=None):
     return SimpleNamespace(
         runbook_id=runbook_id or uuid4(),
-        hypothesis=SimpleNamespace(
-            summary="Diagnostic summary provided by Agent 2."
-        ),
-        steps=[
-            SimpleNamespace(step_id=step_id)
-            for step_id in (step_ids or ["observe_memory"])
-        ],
+        hypothesis=SimpleNamespace(summary="Diagnostic summary provided by Agent 2."),
+        steps=[SimpleNamespace(step_id=step_id) for step_id in (step_ids or ["observe_memory"])],
     )
 
 
 def make_response(runbook_id, step_id="observe_memory"):
-    return json.dumps({
-        "items": [
-            {
-                "runbook_id": str(runbook_id),
-                "step_explanations": [
-                    {
-                        "step_id": step_id,
-                        "explanation": (
-                            "Cette étape permet de vérifier "
-                            "la consommation mémoire actuelle."
-                        ),
-                    }
-                ],
-            }
-        ]
-    })
+    return json.dumps(
+        {
+            "items": [
+                {
+                    "runbook_id": str(runbook_id),
+                    "step_explanations": [
+                        {
+                            "step_id": step_id,
+                            "explanation": (
+                                "Cette étape permet de vérifier la consommation mémoire actuelle."
+                            ),
+                        }
+                    ],
+                }
+            ]
+        }
+    )
 
 
 def test_returns_pydantic_enrichment():
@@ -156,7 +152,6 @@ def test_generates_json_schema():
     assert schema["type"] == "object"
     assert "items" in schema["properties"]
     assert "items" in schema["required"]
-
 
 
 def test_rejects_llm_generated_summary():

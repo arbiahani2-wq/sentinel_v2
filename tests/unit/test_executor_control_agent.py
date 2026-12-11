@@ -71,11 +71,7 @@ def make_execution_report(
 
     now = datetime.now(UTC)
 
-    status = (
-        ExecutionStatus.DRY_RUN
-        if mode == ExecutionMode.DRY_RUN
-        else ExecutionStatus.SUCCESS
-    )
+    status = ExecutionStatus.DRY_RUN if mode == ExecutionMode.DRY_RUN else ExecutionStatus.SUCCESS
 
     return ExecutionReport(
         mode=mode,
@@ -99,12 +95,14 @@ class FakeExecutionEngine:
         runbooks,
         *,
         mode=ExecutionMode.DRY_RUN,
+        execution_id=None,
         approvals=None,
     ):
         self.calls.append(
             {
                 "runbooks": runbooks,
                 "mode": mode,
+                "execution_id": execution_id,
                 "approvals": approvals,
             }
         )
@@ -194,3 +192,26 @@ async def test_live_mode_executes_then_calls_verifier():
     assert len(verifier.calls) == 1
     assert verifier.calls[0]["execution_report"] == execution
     assert verifier.calls[0]["runbooks"] == [runbook]
+
+
+@pytest.mark.asyncio
+async def test_live_mode_forwards_execution_id():
+    runbook = make_runbook()
+    execution_id = uuid4()
+    execution = make_execution_report(runbook, ExecutionMode.LIVE)
+    engine = FakeExecutionEngine(execution)
+    verifier = FakeVerifier()
+
+    agent = ExecutorControlAgent(
+        execution_engine=engine,
+        verifier=verifier,
+    )
+
+    await agent.run(
+        [runbook],
+        mode=ExecutionMode.LIVE,
+        execution_id=execution_id,
+    )
+
+    assert len(engine.calls) == 1
+    assert engine.calls[0]["execution_id"] == execution_id

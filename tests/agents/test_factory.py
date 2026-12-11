@@ -59,9 +59,7 @@ def test_explicit_enricher_takes_priority_over_settings(monkeypatch):
     fake_enricher = FakeEnricher()
 
     def unexpected_settings_call():
-        raise AssertionError(
-            "Settings should not be loaded when an enricher is injected."
-        )
+        raise AssertionError("Settings should not be loaded when an enricher is injected.")
 
     monkeypatch.setattr(
         "sentinelops.agents.factory.get_settings",
@@ -73,7 +71,6 @@ def test_explicit_enricher_takes_priority_over_settings(monkeypatch):
     )
 
     assert agent._enricher is fake_enricher
-
 
 
 def test_factory_injects_action_registry(monkeypatch):
@@ -99,9 +96,6 @@ def test_factory_injects_action_registry(monkeypatch):
 
     assert agent._action_registry is registry
     assert agent._action_registry.is_registered("restart_service")
-
-
-
 
 
 def test_orchestrator_factory_forwards_action_registry(monkeypatch):
@@ -195,8 +189,9 @@ def test_orchestrator_factory_shares_action_registry_with_agent_4(
     )
     monkeypatch.setattr(
         "sentinelops.agents.factory.create_runbook_generator_agent",
-        lambda *, catalog=None, enricher=None, action_registry=None:
-            FakeRunbookGenerator(action_registry),
+        lambda *, catalog=None, enricher=None, action_registry=None: FakeRunbookGenerator(
+            action_registry
+        ),
     )
 
     orchestrator = create_sentinelops_orchestrator(

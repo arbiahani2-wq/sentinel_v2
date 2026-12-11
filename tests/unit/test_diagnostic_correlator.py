@@ -67,10 +67,7 @@ def test_correlates_anomalies_by_resource():
 
     assert len(incidents) == 2
 
-    astronomy = next(
-        item for item in incidents
-        if item.resource_name == "astronomy-db"
-    )
+    astronomy = next(item for item in incidents if item.resource_name == "astronomy-db")
 
     assert len(astronomy.anomalies) == 2
 
@@ -106,13 +103,10 @@ def test_attaches_matching_container_metrics():
         observed_value=0.843,
     )
 
-    incidents = AnomalyCorrelator().correlate(
-        make_report([anomaly], snapshot)
-    )
+    incidents = AnomalyCorrelator().correlate(make_report([anomaly], snapshot))
 
     metrics = [
-        item for item in incidents[0].evidence
-        if item.source == DiagnosticEvidenceSource.METRIC
+        item for item in incidents[0].evidence if item.source == DiagnosticEvidenceSource.METRIC
     ]
 
     metric_names = {item.metric_name for item in metrics}
@@ -140,9 +134,7 @@ def test_attaches_matching_service_metrics():
         resource_type=ResourceType.SERVICE,
     )
 
-    incidents = AnomalyCorrelator().correlate(
-        make_report([anomaly], snapshot)
-    )
+    incidents = AnomalyCorrelator().correlate(make_report([anomaly], snapshot))
 
     metric_names = {
         item.metric_name
@@ -180,8 +172,7 @@ def test_attaches_health_for_exact_container():
     )
 
     health_evidence = [
-        item for item in incidents[0].evidence
-        if item.source == DiagnosticEvidenceSource.HEALTH
+        item for item in incidents[0].evidence if item.source == DiagnosticEvidenceSource.HEALTH
     ]
 
     assert len(health_evidence) == 1
@@ -208,10 +199,7 @@ def test_does_not_attach_health_from_another_container():
         health,
     )
 
-    assert all(
-        item.source != DiagnosticEvidenceSource.HEALTH
-        for item in incidents[0].evidence
-    )
+    assert all(item.source != DiagnosticEvidenceSource.HEALTH for item in incidents[0].evidence)
 
 
 def test_service_does_not_receive_unmapped_container_health():
@@ -235,15 +223,10 @@ def test_service_does_not_receive_unmapped_container_health():
     )
 
     service_incident = next(
-        item
-        for item in incidents
-        if item.resource_type == ResourceType.SERVICE
+        item for item in incidents if item.resource_type == ResourceType.SERVICE
     )
 
-    assert all(
-        item.source != DiagnosticEvidenceSource.HEALTH
-        for item in service_incident.evidence
-    )
+    assert all(item.source != DiagnosticEvidenceSource.HEALTH for item in service_incident.evidence)
 
 
 def test_evidence_is_neutral_before_diagnostic_analysis():
@@ -254,10 +237,7 @@ def test_evidence_is_neutral_before_diagnostic_analysis():
 
     incidents = AnomalyCorrelator().correlate(make_report([anomaly]))
 
-    assert all(
-        item.supports_hypothesis is None
-        for item in incidents[0].evidence
-    )
+    assert all(item.supports_hypothesis is None for item in incidents[0].evidence)
 
 
 def test_no_anomalies_returns_empty_list():
@@ -287,10 +267,7 @@ def test_includes_unhealthy_container_without_anomaly():
     incident = incidents[0]
     assert incident.resource_name == "frontend"
     assert incident.anomalies == ()
-    assert any(
-        item.source == DiagnosticEvidenceSource.HEALTH
-        for item in incident.evidence
-    )
+    assert any(item.source == DiagnosticEvidenceSource.HEALTH for item in incident.evidence)
 
 
 def test_ignores_unknown_container_health_without_anomaly():

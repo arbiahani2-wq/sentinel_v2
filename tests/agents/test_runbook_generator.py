@@ -1,4 +1,3 @@
-
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -158,9 +157,7 @@ async def test_inconclusive_diagnosis_returns_empty_list():
 async def test_unknown_hypothesis_produces_blocked_runbook():
     agent = RunbookGeneratorAgent()
 
-    report = make_diagnostic_report(
-        [make_hypothesis("UNKNOWN_FUTURE_CODE")]
-    )
+    report = make_diagnostic_report([make_hypothesis("UNKNOWN_FUTURE_CODE")])
 
     runbook = (await agent.run(report))[0]
 
@@ -249,10 +246,7 @@ async def test_unregistered_action_blocks_only_affected_runbook():
     assert runbooks[0].blockers == []
 
     assert runbooks[1].status == RunbookStatus.BLOCKED
-    assert any(
-        "restart_service" in blocker
-        for blocker in runbooks[1].blockers
-    )
+    assert any("restart_service" in blocker for blocker in runbooks[1].blockers)
 
 
 @pytest.mark.asyncio
@@ -271,9 +265,7 @@ async def test_registered_action_is_accepted_by_generator():
         action_registry=registry,
     )
 
-    report = make_diagnostic_report(
-        [make_hypothesis("CPU_PRESSURE")]
-    )
+    report = make_diagnostic_report([make_hypothesis("CPU_PRESSURE")])
 
     runbooks = await agent.run(report)
 

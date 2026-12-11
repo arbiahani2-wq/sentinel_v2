@@ -51,11 +51,7 @@ class RunbookGeneratorAgent:
     ) -> None:
         self._catalog = catalog if catalog is not None else RunbookCatalog()
         self._enricher = enricher
-        self._action_registry = (
-            action_registry
-            if action_registry is not None
-            else ActionRegistry()
-        )
+        self._action_registry = action_registry if action_registry is not None else ActionRegistry()
 
     async def run(
         self,
@@ -74,10 +70,7 @@ class RunbookGeneratorAgent:
         if not diagnostic_report.hypotheses:
             raise RunbookGeneratorAgentError(
                 stage="input_validation",
-                message=(
-                    "Diagnostic status is 'findings' but no hypotheses "
-                    "were provided."
-                ),
+                message=("Diagnostic status is 'findings' but no hypotheses were provided."),
             )
 
         try:
@@ -120,10 +113,7 @@ class RunbookGeneratorAgent:
         blockers: list[str] = []
 
         if template is None:
-            blockers.append(
-                f"No runbook template registered for hypothesis "
-                f"'{hypothesis.code}'."
-            )
+            blockers.append(f"No runbook template registered for hypothesis '{hypothesis.code}'.")
             steps: list[RunbookStep] = []
 
         else:
@@ -153,7 +143,6 @@ class RunbookGeneratorAgent:
             steps=steps,
             blockers=blockers,
         )
-
 
     def _validate_action_references(self, runbook: RunbookReport) -> None:
         """Block runbooks that reference actions outside the allowlist."""

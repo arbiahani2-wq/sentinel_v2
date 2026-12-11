@@ -1,8 +1,13 @@
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
+from typing import Any, Protocol
 
 from sentinelops.agents.anomaly_detector import AnomalyDetectorAgent
-from sentinelops.agents.diagnostician import DiagnosticianAgent, HealthProvider
+from sentinelops.agents.diagnostician import (
+    DiagnosticEnricherProtocol,
+    DiagnosticianAgent,
+    HealthProvider,
+)
 from sentinelops.agents.executor_control import ExecutorControlAgent
 from sentinelops.agents.runbook_generator import (
     RunbookEnricherProtocol,
@@ -13,10 +18,20 @@ from sentinelops.collectors.metrics import MetricsCollector, PrometheusQueryClie
 from sentinelops.core.config import get_settings
 from sentinelops.core.orchestrator import SentinelOpsOrchestrator
 from sentinelops.core.rules_loader import DetectionRulesLoader
-from sentinelops.llm import OllamaClient, RunbookEnricher
+from sentinelops.health.docker import DockerClient as DockerHealthClient
+from sentinelops.health.docker import DockerHealthCollector
+from sentinelops.health.engine import HealthEngine
+from sentinelops.llm import DiagnosticEnricher, OllamaClient, RunbookEnricher
 from sentinelops.ml.engine import AnomalyDetectionEngine, MetricHistory
 from sentinelops.remediation.action_registry import ActionRegistry
 from sentinelops.remediation.approval_gate import ApprovalGate
+from sentinelops.remediation.docker_executor import (
+    DockerClientProtocol as DockerRemediationClient,
+)
+from sentinelops.remediation.docker_executor import (
+    create_docker_action_registry,
+    create_docker_executors,
+)
 from sentinelops.remediation.execution_engine import ExecutionEngine
 from sentinelops.remediation.executor_registry import (
     ActionExecutor,
@@ -69,15 +84,39 @@ def create_anomaly_detector_agent(
     )
 
 
+def _create_ollama_client_from_settings() -> OllamaClient | None:
+    """Create an OllamaClient when local LLM enrichment is enabled."""
+
+    settings = get_settings()
+    if not settings.ollama_enabled:
+        return None
+
+    return OllamaClient(
+        base_url=settings.ollama_base_url,
+        model=settings.ollama_model,
+        timeout_seconds=settings.ollama_timeout_seconds,
+        num_predict=settings.ollama_num_predict,
+    )
+
+
 def create_diagnostician_agent(
     *,
     health_provider: HealthProvider | None = None,
+    enricher: DiagnosticEnricherProtocol | None = None,
 ) -> DiagnosticianAgent:
-    """Build a Diagnostician agent with optional infrastructure health."""
+    """Build a Diagnostician agent with optional health and LLM enrichment."""
+
+    if enricher is None:
+        client = _create_ollama_client_from_settings()
+        if client is not None:
+            enricher = DiagnosticEnricher(client)
 
     return DiagnosticianAgent(
         health_provider=health_provider,
+        enricher=enricher,
     )
+
+
 def create_runbook_generator_agent(
     *,
     catalog: RunbookCatalog | None = None,
@@ -87,15 +126,8 @@ def create_runbook_generator_agent(
     """Build a Runbook Generator with optional LLM enrichment."""
 
     if enricher is None:
-        settings = get_settings()
-
-        if settings.ollama_enabled:
-            client = OllamaClient(
-                base_url=settings.ollama_base_url,
-                model=settings.ollama_model,
-                timeout_seconds=settings.ollama_timeout_seconds,
-                num_predict=settings.ollama_num_predict,
-            )
+        client = _create_ollama_client_from_settings()
+        if client is not None:
             enricher = RunbookEnricher(client)
 
     return RunbookGeneratorAgent(
@@ -103,6 +135,7 @@ def create_runbook_generator_agent(
         enricher=enricher,
         action_registry=action_registry,
     )
+
 
 def create_executor_control_agent(
     *,
@@ -124,11 +157,7 @@ def create_executor_control_agent(
         approval_gate=approval_gate,
     )
 
-    verifier = (
-        PostExecutionVerifier(health_provider)
-        if health_provider is not None
-        else None
-    )
+    verifier = PostExecutionVerifier(health_provider) if health_provider is not None else None
 
     return ExecutorControlAgent(
         execution_engine=execution_engine,
@@ -145,6 +174,7 @@ def create_sentinelops_orchestrator(
     history_window_seconds: int = 3600,
     history_step_seconds: int = 60,
     health_provider: HealthProvider | None = None,
+    diagnostic_enricher: DiagnosticEnricherProtocol | None = None,
     catalog: RunbookCatalog | None = None,
     enricher: RunbookEnricherProtocol | None = None,
     action_registry: ActionRegistry | None = None,
@@ -155,11 +185,7 @@ def create_sentinelops_orchestrator(
 ) -> SentinelOpsOrchestrator:
     """Build the complete SentinelOps deterministic pipeline."""
 
-    shared_action_registry = (
-        action_registry
-        if action_registry is not None
-        else ActionRegistry()
-    )
+    shared_action_registry = action_registry if action_registry is not None else ActionRegistry()
 
     if not enable_executor_control and any(
         dependency is not None
@@ -169,10 +195,7 @@ def create_sentinelops_orchestrator(
             verification_health_provider,
         )
     ):
-        raise ValueError(
-            "Executor-Control dependencies require "
-            "enable_executor_control=True."
-        )
+        raise ValueError("Executor-Control dependencies require enable_executor_control=True.")
 
     executor_control_agent = None
 
@@ -195,6 +218,7 @@ def create_sentinelops_orchestrator(
 
     diagnostician = create_diagnostician_agent(
         health_provider=health_provider,
+        enricher=diagnostic_enricher,
     )
 
     runbook_generator = create_runbook_generator_agent(
@@ -208,4 +232,65 @@ def create_sentinelops_orchestrator(
         diagnostician=diagnostician,
         runbook_generator=runbook_generator,
         executor_control_agent=executor_control_agent,
+    )
+
+
+class DockerRuntimeClient(
+    DockerHealthClient,
+    DockerRemediationClient,
+    Protocol,
+):
+    """Combined Docker client interface for health collection and restarts."""
+
+
+class PrometheusRuntimeClient(PrometheusQueryClient, Protocol):
+    """Combined Prometheus client interface for metrics and health checks."""
+
+    async def query(self, expression: str) -> dict[str, Any]: ...
+
+
+def create_docker_remediation_orchestrator(
+    prometheus_client: PrometheusRuntimeClient,
+    docker_client: DockerRuntimeClient,
+    *,
+    allowed_containers: Iterable[str],
+    approval_gate: ApprovalGate,
+    rules_path: str | Path | None = None,
+    history: MetricHistory | None = None,
+    use_prometheus_history: bool = False,
+    history_window_seconds: int = 3600,
+    history_step_seconds: int = 60,
+    diagnostic_enricher: DiagnosticEnricherProtocol | None = None,
+    enricher: RunbookEnricherProtocol | None = None,
+    restart_timeout_seconds: int = 10,
+) -> SentinelOpsOrchestrator:
+    """Build an orchestrator wired with allowlisted Docker remediation and verification."""
+
+    health_engine = HealthEngine(
+        prometheus_client,
+        docker_collector=DockerHealthCollector(docker_client),
+    )
+    action_registry = create_docker_action_registry()
+    executors = create_docker_executors(
+        docker_client,
+        allowed_containers=allowed_containers,
+        timeout_seconds=restart_timeout_seconds,
+    )
+
+    return create_sentinelops_orchestrator(
+        prometheus_client=prometheus_client,
+        rules_path=rules_path,
+        history=history,
+        use_prometheus_history=use_prometheus_history,
+        history_window_seconds=history_window_seconds,
+        history_step_seconds=history_step_seconds,
+        health_provider=health_engine,
+        diagnostic_enricher=diagnostic_enricher,
+        catalog=RunbookCatalog(include_remediation_steps=True),
+        enricher=enricher,
+        action_registry=action_registry,
+        enable_executor_control=True,
+        executors=executors,
+        approval_gate=approval_gate,
+        verification_health_provider=health_engine,
     )

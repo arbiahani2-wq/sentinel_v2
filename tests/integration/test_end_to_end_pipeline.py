@@ -1,4 +1,3 @@
-
 from typing import Any
 
 import pytest
@@ -67,16 +66,32 @@ def build_metric_history():
             "checkout",
             "cpu_utilization_percent",
         ): [
-            39.0, 40.0, 41.0, 39.0, 40.0,
-            41.0, 39.0, 40.0, 41.0, 40.0,
+            39.0,
+            40.0,
+            41.0,
+            39.0,
+            40.0,
+            41.0,
+            39.0,
+            40.0,
+            41.0,
+            40.0,
         ],
         (
             ResourceType.CONTAINER,
             "checkout",
             "memory_utilization_ratio",
         ): [
-            0.39, 0.40, 0.41, 0.39, 0.40,
-            0.41, 0.39, 0.40, 0.41, 0.40,
+            0.39,
+            0.40,
+            0.41,
+            0.39,
+            0.40,
+            0.41,
+            0.39,
+            0.40,
+            0.41,
+            0.40,
         ],
     }
 
@@ -110,10 +125,7 @@ async def test_complete_pipeline_with_real_three_agents():
     assert result.diagnostic_report is not None
     assert result.diagnostic_report.diagnostic_status == "findings"
 
-    hypothesis_codes = {
-        hypothesis.code
-        for hypothesis in result.diagnostic_report.hypotheses
-    }
+    hypothesis_codes = {hypothesis.code for hypothesis in result.diagnostic_report.hypotheses}
 
     assert "MEMORY_PRESSURE" in hypothesis_codes
     assert "MEMORY_USAGE_ANOMALY" in hypothesis_codes
@@ -122,10 +134,7 @@ async def test_complete_pipeline_with_real_three_agents():
     # 4. Validate Agent 3.
     assert len(result.runbooks) == 3
 
-    runbooks_by_code = {
-        runbook.hypothesis.code: runbook
-        for runbook in result.runbooks
-    }
+    runbooks_by_code = {runbook.hypothesis.code: runbook for runbook in result.runbooks}
 
     assert set(runbooks_by_code) == hypothesis_codes
 
@@ -135,14 +144,8 @@ async def test_complete_pipeline_with_real_three_agents():
 
     # 5. Validate complete execution lineage.
     for runbook in result.runbooks:
-        assert (
-            runbook.source_detection_run_id
-            == result.anomaly_report.run_id
-        )
-        assert (
-            runbook.source_diagnostic_run_id
-            == result.diagnostic_report.run_id
-        )
+        assert runbook.source_detection_run_id == result.anomaly_report.run_id
+        assert runbook.source_diagnostic_run_id == result.diagnostic_report.run_id
 
     # 6. Validate final pipeline.
     assert result.status == PipelineStatus.SUCCESS

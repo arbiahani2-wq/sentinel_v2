@@ -1,11 +1,12 @@
 from datetime import datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Literal, Self
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from sentinelops.models.anomaly import ResourceType
+from sentinelops.models.enrichment import DiagnosticEnrichment
 
 
 class DiagnosticConfidence(StrEnum):
@@ -14,6 +15,14 @@ class DiagnosticConfidence(StrEnum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
+
+
+class DiagnosticEnrichmentStatus(StrEnum):
+    """Status of optional LLM diagnostic enrichment."""
+
+    NOT_REQUESTED = "not_requested"
+    SUCCESS = "success"
+    FALLBACK = "fallback"
 
 
 class DiagnosticEvidenceSource(StrEnum):
@@ -42,9 +51,7 @@ class DiagnosticEvidence(BaseModel):
     # None means the observation has not yet been classified against a hypothesis.
     supports_hypothesis: bool | None = None
 
-    details: dict[str, str | int | float | bool | None] = Field(
-        default_factory=dict
-    )
+    details: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
 
 
 class IncidentHypothesis(BaseModel):
@@ -105,3 +112,53 @@ class DiagnosticReport(BaseModel):
 
     anomaly_count: int = Field(ge=0)
     hypotheses: list[IncidentHypothesis] = Field(default_factory=list)
+
+    # Optional LLM enrichment metadata.
+    enrichment_status: DiagnosticEnrichmentStatus = DiagnosticEnrichmentStatus.NOT_REQUESTED
+    enrichment_attempts: int = Field(default=0, ge=0, le=3)
+    enrichment: DiagnosticEnrichment | None = None
+    enrichment_error: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def validate_enrichment_metadata(self) -> Self:
+        """Keep diagnostic enrichment metadata consistent and bounded."""
+
+        if self.enrichment_status == DiagnosticEnrichmentStatus.NOT_REQUESTED:
+            if (
+                self.enrichment_attempts != 0
+                or self.enrichment is not None
+                or self.enrichment_error is not None
+            ):
+                raise ValueError(
+                    "Not-requested enrichment cannot contain attempts, content or errors."
+                )
+
+        elif self.enrichment_status == DiagnosticEnrichmentStatus.SUCCESS:
+            if not 1 <= self.enrichment_attempts <= 3:
+                raise ValueError("Successful enrichment requires 1 to 3 attempts.")
+            if self.enrichment is None:
+                raise ValueError("Successful enrichment requires enrichment content.")
+            if self.enrichment_error is not None:
+                raise ValueError("Successful enrichment cannot contain an error.")
+
+            valid_ids = {item.hypothesis_id for item in self.hypotheses}
+            unknown_ids = {
+                item.hypothesis_id
+                for item in self.enrichment.hypothesis_explanations
+                if item.hypothesis_id not in valid_ids
+            }
+            if unknown_ids:
+                raise ValueError(
+                    "Enrichment references unknown diagnostic hypotheses: "
+                    f"{sorted(map(str, unknown_ids))}"
+                )
+
+        elif self.enrichment_status == DiagnosticEnrichmentStatus.FALLBACK:
+            if not 1 <= self.enrichment_attempts <= 3:
+                raise ValueError("Fallback requires 1 to 3 attempts.")
+            if self.enrichment is not None:
+                raise ValueError("Fallback must preserve the deterministic diagnosis.")
+            if self.enrichment_error is None or not self.enrichment_error.strip():
+                raise ValueError("Fallback requires an explanatory error.")
+
+        return self

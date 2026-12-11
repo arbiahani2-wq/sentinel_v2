@@ -180,9 +180,7 @@ async def test_missing_executor_blocks_trusted_action():
 @pytest.mark.asyncio
 async def test_blocked_runbook_cannot_be_simulated_as_executable():
     engine, executor = make_engine()
-    runbook = make_runbook(
-        blockers=["Manual review is required."]
-    )
+    runbook = make_runbook(blockers=["Manual review is required."])
 
     assert runbook.status == RunbookStatus.BLOCKED
 
@@ -213,13 +211,9 @@ async def test_mixed_runbooks_produce_partial_status():
     engine, executor = make_engine()
 
     valid_runbook = make_runbook()
-    blocked_runbook = make_runbook(
-        blockers=["Source diagnosis was degraded."]
-    )
+    blocked_runbook = make_runbook(blockers=["Source diagnosis was degraded."])
 
-    report = await engine.execute(
-        [valid_runbook, blocked_runbook]
-    )
+    report = await engine.execute([valid_runbook, blocked_runbook])
 
     assert report.status == ExecutionStatus.PARTIAL
 
@@ -305,10 +299,7 @@ async def test_live_without_approval_does_not_invoke_executor():
     )
 
     assert report.status == ExecutionStatus.AWAITING_APPROVAL
-    assert (
-        report.step_results[0].status
-        == StepExecutionStatus.AWAITING_APPROVAL
-    )
+    assert report.step_results[0].status == StepExecutionStatus.AWAITING_APPROVAL
     assert executor.call_count == 0
 
 
@@ -326,9 +317,7 @@ async def test_live_with_valid_approval_invokes_fake_executor_once():
         [runbook],
         mode=ExecutionMode.LIVE,
         execution_id=execution_id,
-        approvals={
-            (runbook.runbook_id, runbook.steps[0].step_id): approval
-        },
+        approvals={(runbook.runbook_id, runbook.steps[0].step_id): approval},
     )
 
     assert report.status == ExecutionStatus.SUCCESS
@@ -355,16 +344,11 @@ async def test_live_with_rejected_approval_does_not_invoke_executor():
         [runbook],
         mode=ExecutionMode.LIVE,
         execution_id=execution_id,
-        approvals={
-            (runbook.runbook_id, runbook.steps[0].step_id): approval
-        },
+        approvals={(runbook.runbook_id, runbook.steps[0].step_id): approval},
     )
 
     assert report.status == ExecutionStatus.BLOCKED
-    assert (
-        report.step_results[0].status
-        == StepExecutionStatus.APPROVAL_REJECTED
-    )
+    assert report.step_results[0].status == StepExecutionStatus.APPROVAL_REJECTED
     assert executor.call_count == 0
 
 
@@ -392,9 +376,7 @@ async def test_live_with_expired_approval_does_not_invoke_executor():
         [runbook],
         mode=ExecutionMode.LIVE,
         execution_id=execution_id,
-        approvals={
-            (runbook.runbook_id, runbook.steps[0].step_id): approval
-        },
+        approvals={(runbook.runbook_id, runbook.steps[0].step_id): approval},
     )
 
     assert report.status == ExecutionStatus.BLOCKED

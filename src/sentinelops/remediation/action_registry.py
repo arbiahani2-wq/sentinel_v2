@@ -22,16 +22,12 @@ class ActionDefinition:
     description: str
 
     def __post_init__(self) -> None:
-        if (
-            not isinstance(self.action_ref, str)
-            or not _ACTION_REF_PATTERN.fullmatch(self.action_ref)
+        if not isinstance(self.action_ref, str) or not _ACTION_REF_PATTERN.fullmatch(
+            self.action_ref
         ):
             raise ValueError("Invalid action_ref format.")
 
-        if (
-            not isinstance(self.description, str)
-            or not self.description.strip()
-        ):
+        if not isinstance(self.description, str) or not self.description.strip():
             raise ValueError("Action description cannot be empty.")
 
 
@@ -54,9 +50,7 @@ class ActionRegistry:
             raise TypeError("Expected an ActionDefinition.")
 
         if action.action_ref in self._actions:
-            raise ValueError(
-                f"Action '{action.action_ref}' is already registered."
-            )
+            raise ValueError(f"Action '{action.action_ref}' is already registered.")
 
         self._actions[action.action_ref] = action
 
@@ -81,15 +75,12 @@ class ActionRegistry:
 
         if step.action_ref is None:
             if step.step_type in _ACTION_REQUIRED_STEP_TYPES:
-                raise ValueError(
-                    f"Step '{step.step_id}' requires a registered action."
-                )
+                raise ValueError(f"Step '{step.step_id}' requires a registered action.")
             return
 
         if not self.is_registered(step.action_ref):
             raise ValueError(
-                f"Step '{step.step_id}' references unregistered action "
-                f"'{step.action_ref}'."
+                f"Step '{step.step_id}' references unregistered action '{step.action_ref}'."
             )
 
     def validate_steps(self, steps: Iterable[RunbookStep]) -> None:

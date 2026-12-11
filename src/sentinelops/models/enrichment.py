@@ -88,3 +88,39 @@ class RunbookEnrichmentBatch(BaseModel):
             raise ValueError("Enrichment runbook IDs must be unique.")
 
         return self
+
+
+class HypothesisEnrichment(BaseModel):
+    """Explanatory enrichment for one existing diagnostic hypothesis."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+    )
+
+    hypothesis_id: UUID
+    explanation: str = Field(min_length=10, max_length=600)
+
+
+class DiagnosticEnrichment(BaseModel):
+    """Validated LLM synthesis for a diagnostic report."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+    )
+
+    summary: str = Field(min_length=10, max_length=1000)
+    hypothesis_explanations: list[HypothesisEnrichment] = Field(
+        default_factory=list,
+        max_length=30,
+    )
+
+    @model_validator(mode="after")
+    def validate_unique_hypothesis_ids(self) -> DiagnosticEnrichment:
+        hypothesis_ids = [item.hypothesis_id for item in self.hypothesis_explanations]
+
+        if len(hypothesis_ids) != len(set(hypothesis_ids)):
+            raise ValueError("Enrichment hypothesis IDs must be unique.")
+
+        return self

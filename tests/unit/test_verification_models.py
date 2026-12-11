@@ -87,9 +87,7 @@ def test_not_verified_requires_degraded_or_unhealthy_evidence():
     result = make_step_result(
         execution_id,
         status=VerificationStatus.NOT_VERIFIED,
-        components=[
-            make_component(status=HealthStatus.UNHEALTHY)
-        ],
+        components=[make_component(status=HealthStatus.UNHEALTHY)],
     )
 
     assert result.status == VerificationStatus.NOT_VERIFIED

@@ -31,23 +31,31 @@ class ExecutorControlAgent:
         runbooks: list[RunbookReport],
         *,
         mode: ExecutionMode = ExecutionMode.DRY_RUN,
+        execution_id: UUID | None = None,
         approvals: Mapping[
             tuple[UUID, str],
             ApprovalDecision,
-        ] | None = None,
+        ]
+        | None = None,
     ) -> ExecutorControlReport:
         """Execute runbooks and verify infrastructure after LIVE execution."""
 
         if mode == ExecutionMode.LIVE and self._verifier is None:
-            raise ValueError(
-                "LIVE execution requires a post-execution verifier."
-            )
+            raise ValueError("LIVE execution requires a post-execution verifier.")
 
-        execution_report = await self._execution_engine.execute(
-            runbooks,
-            mode=mode,
-            approvals=approvals,
-        )
+        if execution_id is None:
+            execution_report = await self._execution_engine.execute(
+                runbooks,
+                mode=mode,
+                approvals=approvals,
+            )
+        else:
+            execution_report = await self._execution_engine.execute(
+                runbooks,
+                mode=mode,
+                execution_id=execution_id,
+                approvals=approvals,
+            )
 
         verification_report = None
 

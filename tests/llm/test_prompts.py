@@ -50,9 +50,9 @@ def make_runbook():
 
 def extract_payload(messages):
     content = messages[1]["content"]
-    json_content = content.split(
-        "<RUNBOOK_DATA_JSON>\n", 1
-    )[1].split("\n</RUNBOOK_DATA_JSON>", 1)[0]
+    json_content = content.split("<RUNBOOK_DATA_JSON>\n", 1)[1].split("\n</RUNBOOK_DATA_JSON>", 1)[
+        0
+    ]
 
     return json.loads(json_content)
 
@@ -94,9 +94,7 @@ def test_excludes_operational_metadata_from_payload():
     runbook.human_approval_required = True
     runbook.blockers = ["Manual review required."]
 
-    payload = extract_payload(
-        build_runbook_enrichment_messages([runbook])
-    )
+    payload = extract_payload(build_runbook_enrichment_messages([runbook]))
 
     item = payload["runbooks"][0]
 

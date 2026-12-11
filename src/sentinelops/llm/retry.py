@@ -16,9 +16,7 @@ class RetryFailedError(RuntimeError):
     ) -> None:
         self.attempts = attempts
         self.last_error = last_error
-        super().__init__(
-            f"Operation failed after {attempts} attempt(s): {last_error}"
-        )
+        super().__init__(f"Operation failed after {attempts} attempt(s): {last_error}")
 
 
 class RetryPolicy:
@@ -35,9 +33,7 @@ class RetryPolicy:
             raise ValueError("max_attempts must be at least 1.")
 
         if len(delays_seconds) < max_attempts - 1:
-            raise ValueError(
-                "A delay must be provided between every retry."
-            )
+            raise ValueError("A delay must be provided between every retry.")
 
         if any(delay < 0 for delay in delays_seconds):
             raise ValueError("Retry delays cannot be negative.")

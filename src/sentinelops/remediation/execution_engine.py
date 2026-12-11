@@ -63,21 +63,15 @@ class ExecutionEngine:
         *,
         mode: ExecutionMode = ExecutionMode.DRY_RUN,
         execution_id: UUID | None = None,
-        approvals: Mapping[
-            tuple[UUID, str], ApprovalDecision
-        ] | None = None,
+        approvals: Mapping[tuple[UUID, str], ApprovalDecision] | None = None,
     ) -> ExecutionReport:
         """Execute or simulate eligible runbook actions."""
 
         if not runbooks:
-            raise ExecutionEngineError(
-                "At least one runbook is required."
-            )
+            raise ExecutionEngineError("At least one runbook is required.")
 
         if mode == ExecutionMode.LIVE and self._approval_gate is None:
-            raise ExecutionEngineError(
-                "Live mode requires a configured ApprovalGate."
-            )
+            raise ExecutionEngineError("Live mode requires a configured ApprovalGate.")
 
         current_execution_id = execution_id or uuid4()
         approval_decisions = approvals or {}
@@ -89,9 +83,8 @@ class ExecutionEngine:
         blocked_runbooks = 0
 
         for runbook in runbooks:
-            runbook_is_blocked = (
-                runbook.status != RunbookStatus.READY_FOR_REVIEW
-                or bool(runbook.blockers)
+            runbook_is_blocked = runbook.status != RunbookStatus.READY_FOR_REVIEW or bool(
+                runbook.blockers
             )
 
             if runbook_is_blocked:
@@ -104,9 +97,7 @@ class ExecutionEngine:
                             runbook_id=runbook.runbook_id,
                             step_id=step.step_id,
                             status=StepExecutionStatus.SKIPPED,
-                            output_summary=(
-                                "Non-remediation step: no action was executed."
-                            ),
+                            output_summary=("Non-remediation step: no action was executed."),
                         )
                     )
                     continue
@@ -115,8 +106,7 @@ class ExecutionEngine:
 
                 if runbook_is_blocked:
                     reason = (
-                        "; ".join(runbook.blockers)
-                        or f"Runbook status is {runbook.status.value}."
+                        "; ".join(runbook.blockers) or f"Runbook status is {runbook.status.value}."
                     )
                     results.append(
                         self._blocked_result(
@@ -149,10 +139,7 @@ class ExecutionEngine:
                             runbook,
                             step,
                             fingerprint,
-                            (
-                                "No executor is registered for trusted action "
-                                f"'{step.action_ref}'."
-                            ),
+                            (f"No executor is registered for trusted action '{step.action_ref}'."),
                         )
                     )
                     continue
@@ -163,6 +150,7 @@ class ExecutionEngine:
                     step_id=step.step_id,
                     action_ref=step.action_ref,
                     intent_fingerprint=fingerprint,
+                    affected_resources=tuple(runbook.hypothesis.affected_resources),
                 )
 
                 if mode == ExecutionMode.DRY_RUN:
@@ -182,9 +170,7 @@ class ExecutionEngine:
                     )
                     continue
 
-                decision = approval_decisions.get(
-                    (runbook.runbook_id, step.step_id)
-                )
+                decision = approval_decisions.get((runbook.runbook_id, step.step_id))
 
                 try:
                     approved_decision = self._approval_gate.authorize(
@@ -240,14 +226,10 @@ class ExecutionEngine:
                     outcome = await executor.execute(request)
 
                     if not isinstance(outcome, ExecutorOutcome):
-                        raise TypeError(
-                            "Executor must return an ExecutorOutcome."
-                        )
+                        raise TypeError("Executor must return an ExecutorOutcome.")
 
                     action_completed_at = datetime.now(UTC)
-                    action_duration_ms = (
-                        perf_counter() - action_timer_start
-                    ) * 1000
+                    action_duration_ms = (perf_counter() - action_timer_start) * 1000
 
                     if outcome.succeeded:
                         results.append(
@@ -285,9 +267,7 @@ class ExecutionEngine:
 
                 except Exception as exc:
                     action_completed_at = datetime.now(UTC)
-                    action_duration_ms = (
-                        perf_counter() - action_timer_start
-                    ) * 1000
+                    action_duration_ms = (perf_counter() - action_timer_start) * 1000
 
                     results.append(
                         StepExecutionResult(
@@ -308,10 +288,7 @@ class ExecutionEngine:
         statuses = {result.status for result in results}
 
         if mode == ExecutionMode.DRY_RUN:
-            has_blocked = (
-                blocked_runbooks > 0
-                or StepExecutionStatus.BLOCKED in statuses
-            )
+            has_blocked = blocked_runbooks > 0 or StepExecutionStatus.BLOCKED in statuses
             has_dry_run = StepExecutionStatus.DRY_RUN in statuses
 
             if has_blocked and has_dry_run:
@@ -326,14 +303,9 @@ class ExecutionEngine:
             has_failure = StepExecutionStatus.FAILED in statuses
             has_pending = StepExecutionStatus.AWAITING_APPROVAL in statuses
             has_rejection = StepExecutionStatus.APPROVAL_REJECTED in statuses
-            has_blocked = (
-                blocked_runbooks > 0
-                or StepExecutionStatus.BLOCKED in statuses
-            )
+            has_blocked = blocked_runbooks > 0 or StepExecutionStatus.BLOCKED in statuses
 
-            if has_success and (
-                has_failure or has_pending or has_rejection or has_blocked
-            ):
+            if has_success and (has_failure or has_pending or has_rejection or has_blocked):
                 overall_status = ExecutionStatus.PARTIAL
             elif has_failure:
                 overall_status = ExecutionStatus.FAILED
@@ -385,9 +357,7 @@ class ExecutionEngine:
             ensure_ascii=False,
         )
 
-        return hashlib.sha256(
-            canonical_payload.encode("utf-8")
-        ).hexdigest()
+        return hashlib.sha256(canonical_payload.encode("utf-8")).hexdigest()
 
     @staticmethod
     def _blocked_result(

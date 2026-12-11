@@ -12,6 +12,15 @@ class Settings(BaseSettings):
     prometheus_url: str = "http://localhost:9090"
     prometheus_timeout_seconds: float = 10.0
 
+    database_path: str = "sentinelops.db"
+    monitor_enabled: bool = False
+    monitor_interval_seconds: float = Field(default=60.0, gt=0)
+
+    # Remediation safety allowlists (fail-closed by default).
+    allowed_remediation_containers: list[str] = Field(default_factory=list)
+    authorized_approvers: list[str] = Field(default_factory=list)
+    docker_restart_timeout_seconds: int = Field(default=10, gt=0)
+
     # Optional local LLM configuration.
     ollama_enabled: bool = False
     ollama_base_url: str = "http://172.25.160.1:11434"

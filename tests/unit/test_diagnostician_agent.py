@@ -69,9 +69,7 @@ def make_report(anomalies=None, execution_status="success"):
 async def test_agent_produces_diagnostic_without_health_provider():
     agent = DiagnosticianAgent()
 
-    result = await agent.run(
-        make_report([make_anomaly()])
-    )
+    result = await agent.run(make_report([make_anomaly()]))
 
     assert result.agent_name == "diagnostician"
     assert result.execution_status == "success"
@@ -96,9 +94,7 @@ async def test_agent_uses_health_provider():
     provider = FakeHealthProvider(snapshot=health)
     agent = DiagnosticianAgent(health_provider=provider)
 
-    result = await agent.run(
-        make_report([make_anomaly()])
-    )
+    result = await agent.run(make_report([make_anomaly()]))
 
     assert provider.calls == 1
     assert result.health_status == "available"
@@ -108,15 +104,11 @@ async def test_agent_uses_health_provider():
 
 @pytest.mark.asyncio
 async def test_agent_continues_when_health_collection_fails():
-    provider = FakeHealthProvider(
-        error=ConnectionError("Docker unavailable")
-    )
+    provider = FakeHealthProvider(error=ConnectionError("Docker unavailable"))
 
     agent = DiagnosticianAgent(health_provider=provider)
 
-    result = await agent.run(
-        make_report([make_anomaly()])
-    )
+    result = await agent.run(make_report([make_anomaly()]))
 
     assert result.health_status == "unavailable"
     assert result.execution_status == "degraded"

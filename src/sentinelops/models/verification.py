@@ -56,9 +56,7 @@ class StepVerificationResult(BaseModel):
     action_ref: str | None = Field(default=None, max_length=128)
 
     status: VerificationStatus
-    component_checks: list[ComponentVerificationResult] = Field(
-        default_factory=list
-    )
+    component_checks: list[ComponentVerificationResult] = Field(default_factory=list)
 
     verified_at: datetime
     summary: str = Field(min_length=1, max_length=2000)
@@ -67,39 +65,26 @@ class StepVerificationResult(BaseModel):
     def validate_verification_evidence(self):
         """Ensure verification status is supported by observed evidence."""
 
-        resource_keys = [
-            check.resource_key for check in self.component_checks
-        ]
+        resource_keys = [check.resource_key for check in self.component_checks]
 
         if len(resource_keys) != len(set(resource_keys)):
-            raise ValueError(
-                "Component verification resource keys must be unique."
-            )
+            raise ValueError("Component verification resource keys must be unique.")
 
         if self.status == VerificationStatus.VERIFIED:
             if not self.component_checks:
-                raise ValueError(
-                    "Verified status requires component health evidence."
-                )
+                raise ValueError("Verified status requires component health evidence.")
 
             if any(
-                check.observed_status != HealthStatus.HEALTHY
-                for check in self.component_checks
+                check.observed_status != HealthStatus.HEALTHY for check in self.component_checks
             ):
-                raise ValueError(
-                    "Verified status requires every targeted component "
-                    "to be healthy."
-                )
+                raise ValueError("Verified status requires every targeted component to be healthy.")
 
         elif self.status == VerificationStatus.NOT_VERIFIED:
             if not any(
-                check.observed_status
-                in {HealthStatus.UNHEALTHY, HealthStatus.DEGRADED}
+                check.observed_status in {HealthStatus.UNHEALTHY, HealthStatus.DEGRADED}
                 for check in self.component_checks
             ):
-                raise ValueError(
-                    "Not-verified status requires degraded or unhealthy evidence."
-                )
+                raise ValueError("Not-verified status requires degraded or unhealthy evidence.")
 
         return self
 
@@ -125,24 +110,18 @@ class PostExecutionVerificationReport(BaseModel):
         """Validate verification lineage and result uniqueness."""
 
         if self.completed_at < self.started_at:
-            raise ValueError(
-                "Verification completion cannot precede its start."
-            )
+            raise ValueError("Verification completion cannot precede its start.")
 
         seen_steps: set[tuple[UUID, str]] = set()
 
         for result in self.step_results:
             if result.execution_id != self.execution_id:
-                raise ValueError(
-                    "Verification result references a different execution."
-                )
+                raise ValueError("Verification result references a different execution.")
 
             step_key = (result.runbook_id, result.step_id)
 
             if step_key in seen_steps:
-                raise ValueError(
-                    "Verification report contains duplicate step results."
-                )
+                raise ValueError("Verification report contains duplicate step results.")
 
             seen_steps.add(step_key)
 

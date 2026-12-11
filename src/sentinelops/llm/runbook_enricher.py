@@ -36,9 +36,7 @@ class RunbookEnricher:
         retry_policy: RetryPolicy | None = None,
     ) -> None:
         self._client = client
-        self._retry_policy = (
-            retry_policy if retry_policy is not None else RetryPolicy()
-        )
+        self._retry_policy = retry_policy if retry_policy is not None else RetryPolicy()
 
     async def enrich(
         self,
@@ -69,14 +67,10 @@ class RunbookEnricher:
             )
 
         try:
-            enrichments = await self._retry_policy.execute(
-                request_enrichment
-            )
+            enrichments = await self._retry_policy.execute(request_enrichment)
 
         except RetryFailedError as exc:
-            error = (
-                f"{type(exc.last_error).__name__}: {exc.last_error}"
-            )[:1000]
+            error = (f"{type(exc.last_error).__name__}: {exc.last_error}")[:1000]
 
             return [
                 self._update_report(

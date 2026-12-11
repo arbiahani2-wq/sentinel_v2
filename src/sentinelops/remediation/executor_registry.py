@@ -17,6 +17,7 @@ class ExecutionRequest:
     step_id: str
     action_ref: str
     intent_fingerprint: str
+    affected_resources: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,16 +30,10 @@ class ExecutorOutcome:
 
     def __post_init__(self) -> None:
         if self.succeeded and self.error is not None:
-            raise ValueError(
-                "A successful executor outcome cannot contain an error."
-            )
+            raise ValueError("A successful executor outcome cannot contain an error.")
 
-        if not self.succeeded and (
-            self.error is None or not self.error.strip()
-        ):
-            raise ValueError(
-                "A failed executor outcome requires an error description."
-            )
+        if not self.succeeded and (self.error is None or not self.error.strip()):
+            raise ValueError("A failed executor outcome requires an error description.")
 
 
 class ActionExecutor(Protocol):
@@ -66,22 +61,15 @@ class ExecutorRegistry:
         """Register an executor for an already trusted action."""
 
         if not self._action_registry.is_registered(action_ref):
-            raise ValueError(
-                f"Cannot register an executor for untrusted action "
-                f"'{action_ref}'."
-            )
+            raise ValueError(f"Cannot register an executor for untrusted action '{action_ref}'.")
 
         execute_method = getattr(executor, "execute", None)
 
         if not isinstance(execute_method, Callable):
-            raise TypeError(
-                "Executor must implement a callable execute method."
-            )
+            raise TypeError("Executor must implement a callable execute method.")
 
         if action_ref in self._executors:
-            raise ValueError(
-                f"An executor for action '{action_ref}' is already registered."
-            )
+            raise ValueError(f"An executor for action '{action_ref}' is already registered.")
 
         self._executors[action_ref] = executor
 

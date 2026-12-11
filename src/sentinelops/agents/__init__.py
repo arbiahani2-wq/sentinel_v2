@@ -1,4 +1,3 @@
-
 from sentinelops.agents.anomaly_detector import (
     AnomalyDetectorAgent,
     AnomalyDetectorAgentError,
