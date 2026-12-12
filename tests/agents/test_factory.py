@@ -51,6 +51,23 @@ def test_factory_creates_ollama_enricher_when_enabled(monkeypatch):
     assert client._num_predict == 1000
 
 
+def test_factory_disables_runbook_ollama_when_flag_is_false(monkeypatch):
+    settings = Settings(
+        _env_file=None,
+        ollama_enabled=True,
+        ollama_runbook_enabled=False,
+    )
+
+    monkeypatch.setattr(
+        "sentinelops.agents.factory.get_settings",
+        lambda: settings,
+    )
+
+    agent = create_runbook_generator_agent()
+
+    assert agent._enricher is None
+
+
 def test_explicit_enricher_takes_priority_over_settings(monkeypatch):
     class FakeEnricher:
         async def enrich(self, runbooks):

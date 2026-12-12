@@ -18,6 +18,7 @@ from sentinelops.collectors.metrics import MetricsCollector, PrometheusQueryClie
 from sentinelops.core.config import get_settings
 from sentinelops.core.orchestrator import SentinelOpsOrchestrator
 from sentinelops.core.rules_loader import DetectionRulesLoader
+from sentinelops.diagnostics.evidence_collector import DockerEvidenceCollector
 from sentinelops.health.docker import DockerClient as DockerHealthClient
 from sentinelops.health.docker import DockerHealthCollector
 from sentinelops.health.engine import HealthEngine
@@ -84,11 +85,14 @@ def create_anomaly_detector_agent(
     )
 
 
-def _create_ollama_client_from_settings() -> OllamaClient | None:
-    """Create an OllamaClient when local LLM enrichment is enabled."""
+def _create_ollama_client_from_settings(
+    *,
+    feature_flag: str,
+) -> OllamaClient | None:
+    """Create an OllamaClient when global and per-agent LLM flags are enabled."""
 
     settings = get_settings()
-    if not settings.ollama_enabled:
+    if not settings.ollama_enabled or not getattr(settings, feature_flag):
         return None
 
     return OllamaClient(
@@ -107,7 +111,9 @@ def create_diagnostician_agent(
     """Build a Diagnostician agent with optional health and LLM enrichment."""
 
     if enricher is None:
-        client = _create_ollama_client_from_settings()
+        client = _create_ollama_client_from_settings(
+            feature_flag="ollama_diagnostic_enabled",
+        )
         if client is not None:
             enricher = DiagnosticEnricher(client)
 
@@ -126,7 +132,9 @@ def create_runbook_generator_agent(
     """Build a Runbook Generator with optional LLM enrichment."""
 
     if enricher is None:
-        client = _create_ollama_client_from_settings()
+        client = _create_ollama_client_from_settings(
+            feature_flag="ollama_runbook_enabled",
+        )
         if client is not None:
             enricher = RunbookEnricher(client)
 
@@ -255,6 +263,7 @@ def create_docker_remediation_orchestrator(
     *,
     allowed_containers: Iterable[str],
     approval_gate: ApprovalGate,
+    monitored_containers: Iterable[str] | None = None,
     rules_path: str | Path | None = None,
     history: MetricHistory | None = None,
     use_prometheus_history: bool = False,
@@ -268,7 +277,10 @@ def create_docker_remediation_orchestrator(
 
     health_engine = HealthEngine(
         prometheus_client,
-        docker_collector=DockerHealthCollector(docker_client),
+        docker_collector=DockerHealthCollector(
+            docker_client,
+            monitored_containers=monitored_containers,
+        ),
     )
     action_registry = create_docker_action_registry()
     executors = create_docker_executors(
@@ -276,6 +288,16 @@ def create_docker_remediation_orchestrator(
         allowed_containers=allowed_containers,
         timeout_seconds=restart_timeout_seconds,
     )
+
+    if diagnostic_enricher is None:
+        diag_client = _create_ollama_client_from_settings(
+            feature_flag="ollama_diagnostic_enabled",
+        )
+        if diag_client is not None:
+            diagnostic_enricher = DiagnosticEnricher(
+                diag_client,
+                evidence_provider=DockerEvidenceCollector(docker_client),
+            )
 
     return create_sentinelops_orchestrator(
         prometheus_client=prometheus_client,

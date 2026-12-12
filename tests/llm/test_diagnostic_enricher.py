@@ -233,3 +233,41 @@ async def test_diagnostician_agent_runs_optional_enricher():
     assert fake_enricher.calls == 1
     assert result.enrichment_status == DiagnosticEnrichmentStatus.SUCCESS
     assert result.enrichment is not None
+
+
+@pytest.mark.asyncio
+async def test_diagnostic_enricher_forwards_evidence_context_and_parses_rca():
+    report = make_diagnostic_report()
+    payload = json.dumps(
+        {
+            "summary": "Checkout container shows memory pressure.",
+            "hypothesis_explanations": [
+                {
+                    "hypothesis_id": str(report.hypotheses[0].hypothesis_id),
+                    "explanation": "Memory exceeded the configured threshold alongside OOM logs.",
+                }
+            ],
+            "root_cause_analysis": "Likely memory leak or under-provisioned limit on checkout.",
+            "evidence_correlations": ["OOMKilled=true aligns with high memory metric."],
+            "additional_checks": ["Review heap allocation trends before restart."],
+        }
+    )
+    client = FakeOllamaClient([payload])
+
+    class FakeEvidenceProvider:
+        def collect_for_report(self, diag_report):
+            return {"checkout": {"oom_killed": True, "log_tail": ["fatal: out of memory"]}}
+
+    enricher = DiagnosticEnricher(client, evidence_provider=FakeEvidenceProvider())
+    enriched = await enricher.enrich(report)
+
+    assert "container_evidence" in client.messages[0][1]["content"]
+    assert "fatal: out of memory" in client.messages[0][1]["content"]
+    assert enriched.enrichment is not None
+    assert "memory leak" in (enriched.enrichment.root_cause_analysis or "")
+    assert enriched.enrichment.evidence_correlations == [
+        "OOMKilled=true aligns with high memory metric."
+    ]
+    assert enriched.enrichment.additional_checks == [
+        "Review heap allocation trends before restart."
+    ]

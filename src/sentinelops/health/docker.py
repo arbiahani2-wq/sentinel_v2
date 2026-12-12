@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from typing import Any, Protocol
 
 from sentinelops.models.health import HealthCheck, HealthStatus
@@ -25,8 +26,22 @@ class DockerHealthCollectorError(Exception):
 
 
 class DockerHealthCollector:
-    def __init__(self, client: DockerClient) -> None:
+    def __init__(
+        self,
+        client: DockerClient,
+        *,
+        monitored_containers: Iterable[str] | None = None,
+    ) -> None:
         self._client = client
+        self._monitored_containers = (
+            frozenset(
+                name.strip()
+                for name in monitored_containers
+                if isinstance(name, str) and name.strip()
+            )
+            if monitored_containers
+            else None
+        )
 
     def collect(self) -> dict[str, HealthCheck]:
         try:
@@ -40,6 +55,11 @@ class DockerHealthCollector:
         components = {}
 
         for container in containers:
+            if (
+                self._monitored_containers is not None
+                and container.name not in self._monitored_containers
+            ):
+                continue
             attrs = container.attrs
             state = attrs.get("State", {})
             config = attrs.get("Config", {})

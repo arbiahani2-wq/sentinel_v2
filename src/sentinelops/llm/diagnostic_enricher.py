@@ -1,5 +1,7 @@
 """Optional LLM enrichment for deterministic diagnostic reports."""
 
+from typing import Any, Protocol
+
 from sentinelops.llm.prompts import build_diagnostic_enrichment_messages
 from sentinelops.llm.retry import RetryFailedError, RetryPolicy
 from sentinelops.llm.runbook_enricher import OllamaChatProtocol
@@ -14,6 +16,12 @@ from sentinelops.models.diagnosis import (
 from sentinelops.models.enrichment import DiagnosticEnrichment
 
 
+class DiagnosticEvidenceProvider(Protocol):
+    """Collect optional runtime evidence (logs, state) for a diagnostic report."""
+
+    def collect_for_report(self, report: DiagnosticReport) -> dict[str, Any]: ...
+
+
 class DiagnosticEnricher:
     """Enrich deterministic diagnostic reports without altering hypotheses."""
 
@@ -22,9 +30,11 @@ class DiagnosticEnricher:
         client: OllamaChatProtocol,
         *,
         retry_policy: RetryPolicy | None = None,
+        evidence_provider: DiagnosticEvidenceProvider | None = None,
     ) -> None:
         self._client = client
         self._retry_policy = retry_policy if retry_policy is not None else RetryPolicy()
+        self._evidence_provider = evidence_provider
 
     async def enrich(
         self,
@@ -35,7 +45,17 @@ class DiagnosticEnricher:
         if report.diagnostic_status != "findings" or not report.hypotheses:
             return report
 
-        messages = build_diagnostic_enrichment_messages(report)
+        evidence_context: dict[str, Any] | None = None
+        if self._evidence_provider is not None:
+            try:
+                evidence_context = self._evidence_provider.collect_for_report(report)
+            except Exception as exc:
+                evidence_context = {"error": f"{type(exc).__name__}: {exc}"[:300]}
+
+        messages = build_diagnostic_enrichment_messages(
+            report,
+            evidence_context=evidence_context,
+        )
         schema = get_diagnostic_enrichment_schema()
 
         attempts_used = 0

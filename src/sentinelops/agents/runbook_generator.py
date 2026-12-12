@@ -5,6 +5,7 @@ from sentinelops.models.runbook import (
     RunbookReport,
     RunbookStatus,
     RunbookStep,
+    RunbookStepType,
 )
 from sentinelops.remediation.action_registry import ActionRegistry
 from sentinelops.remediation.runbook_catalog import RunbookCatalog
@@ -117,7 +118,10 @@ class RunbookGeneratorAgent:
             steps: list[RunbookStep] = []
 
         else:
-            steps = self._catalog.build_steps(hypothesis.code)
+            steps = self._filter_contextual_steps(
+                hypothesis,
+                self._catalog.build_steps(hypothesis.code),
+            )
 
             steps = [
                 RunbookStep.model_validate(
@@ -143,6 +147,40 @@ class RunbookGeneratorAgent:
             steps=steps,
             blockers=blockers,
         )
+
+    @staticmethod
+    def _filter_contextual_steps(
+        hypothesis: IncidentHypothesis,
+        steps: list[RunbookStep],
+    ) -> list[RunbookStep]:
+        """Keep only remediation actions matching the observed Docker container state."""
+
+        if hypothesis.code != "CONTAINER_HEALTH_DEGRADATION":
+            return steps
+
+        docker_statuses = {
+            str(ev.details.get("docker_status", "")).lower()
+            for ev in hypothesis.evidence
+            if ev.details and ev.details.get("docker_status")
+        }
+        if not docker_statuses:
+            return steps
+
+        excluded_actions: set[str] = set()
+        if "running" in docker_statuses:
+            excluded_actions.add("docker.container.start")
+        elif docker_statuses & {"exited", "dead", "created"}:
+            excluded_actions.update({"docker.container.restart", "docker.container.stop"})
+
+        if not excluded_actions:
+            return steps
+
+        return [
+            step
+            for step in steps
+            if step.step_type not in {RunbookStepType.REMEDIATION, RunbookStepType.ROLLBACK}
+            or step.action_ref not in excluded_actions
+        ]
 
     def _validate_action_references(self, runbook: RunbookReport) -> None:
         """Block runbooks that reference actions outside the allowlist."""

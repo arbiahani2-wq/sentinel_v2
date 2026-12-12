@@ -25,10 +25,15 @@ from sentinelops.health.engine import HealthEngine
 from sentinelops.models.execution import (
     ApprovalDecision,
     ExecutionMode,
+    ExecutionReport,
+    ExecutionStatus,
+    StepExecutionResult,
     StepExecutionStatus,
 )
+from sentinelops.models.executor_control import ExecutorControlReport
 from sentinelops.models.pipeline import PipelineReport, PipelineStatus
 from sentinelops.models.runbook import RunbookReport, RunbookStatus, RunbookStepType
+from sentinelops.models.verification import VerificationReportStatus
 from sentinelops.remediation.approval_gate import ApprovalGate
 from sentinelops.remediation.runbook_catalog import RunbookCatalog
 
@@ -38,7 +43,7 @@ from .schemas import (
     MonitorStatusResponse,
     PipelineRunRequest,
 )
-from .ui import DASHBOARD_HTML
+from .ui import render_page
 
 _EXECUTABLE_STEP_TYPES = {
     RunbookStepType.REMEDIATION,
@@ -106,7 +111,19 @@ def create_app(
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     async def dashboard() -> HTMLResponse:
-        return HTMLResponse(content=DASHBOARD_HTML)
+        return HTMLResponse(content=render_page("overview"))
+
+    @app.get("/approvals", response_class=HTMLResponse, include_in_schema=False)
+    async def approvals_page() -> HTMLResponse:
+        return HTMLResponse(content=render_page("approvals"))
+
+    @app.get("/diagnostics", response_class=HTMLResponse, include_in_schema=False)
+    async def diagnostics_page() -> HTMLResponse:
+        return HTMLResponse(content=render_page("diagnostics"))
+
+    @app.get("/history", response_class=HTMLResponse, include_in_schema=False)
+    async def history_page() -> HTMLResponse:
+        return HTMLResponse(content=render_page("history"))
 
     @app.get("/health", response_model=ApiHealthResponse)
     async def health() -> ApiHealthResponse:
@@ -312,6 +329,12 @@ def create_app(
                 status_code = 403 if "not authorized" in error_text.lower() else 409
                 raise HTTPException(status_code=status_code, detail=error_text)
 
+            updated_pipeline = _merge_prior_terminal_steps(
+                prepared_pipeline,
+                updated_pipeline,
+                target_key=(runbook_id, target_step.step_id),
+            )
+
         await asyncio.to_thread(store.save_pipeline_run, updated_pipeline)
         return updated_pipeline
 
@@ -341,6 +364,110 @@ async def _ensure_live_execution_context(
     )
 
 
+def _derive_live_execution_status(results: list[StepExecutionResult]) -> ExecutionStatus:
+    statuses = {result.status for result in results}
+    has_success = StepExecutionStatus.SUCCEEDED in statuses
+    has_failure = StepExecutionStatus.FAILED in statuses
+    has_pending = StepExecutionStatus.AWAITING_APPROVAL in statuses
+    has_rejection = StepExecutionStatus.APPROVAL_REJECTED in statuses
+    has_blocked = StepExecutionStatus.BLOCKED in statuses
+
+    if has_success and (has_failure or has_pending or has_rejection or has_blocked):
+        return ExecutionStatus.PARTIAL
+    if has_failure:
+        return ExecutionStatus.FAILED
+    if has_pending:
+        return ExecutionStatus.AWAITING_APPROVAL
+    if has_rejection or has_blocked:
+        return ExecutionStatus.BLOCKED
+    return ExecutionStatus.SUCCESS
+
+
+def _merge_prior_terminal_steps(
+    prior_pipeline: PipelineReport,
+    updated_pipeline: PipelineReport,
+    *,
+    target_key: tuple[UUID, str],
+) -> PipelineReport:
+    """Preserve earlier SUCCEEDED or APPROVAL_REJECTED step decisions across sequential calls."""
+
+    prior_ctrl = prior_pipeline.executor_control_report
+    new_ctrl = updated_pipeline.executor_control_report
+    if prior_ctrl is None or new_ctrl is None:
+        return updated_pipeline
+
+    terminal_statuses = {
+        StepExecutionStatus.SUCCEEDED,
+        StepExecutionStatus.APPROVAL_REJECTED,
+    }
+    prior_terminal = {
+        (sr.runbook_id, sr.step_id): sr
+        for sr in prior_ctrl.execution_report.step_results
+        if sr.status in terminal_statuses and (sr.runbook_id, sr.step_id) != target_key
+    }
+    if not prior_terminal:
+        return updated_pipeline
+
+    new_exec = new_ctrl.execution_report
+    merged_results = [
+        prior_terminal.get((sr.runbook_id, sr.step_id), sr) for sr in new_exec.step_results
+    ]
+    merged_status = _derive_live_execution_status(merged_results)
+
+    merged_exec = ExecutionReport(
+        execution_id=new_exec.execution_id,
+        mode=new_exec.mode,
+        status=merged_status,
+        runbook_ids=new_exec.runbook_ids,
+        step_results=merged_results,
+        started_at=new_exec.started_at,
+        completed_at=new_exec.completed_at,
+        duration_ms=new_exec.duration_ms,
+        error=(
+            "All attempted actions failed." if merged_status == ExecutionStatus.FAILED else None
+        ),
+    )
+    merged_ctrl = ExecutorControlReport(
+        execution_report=merged_exec,
+        verification_report=new_ctrl.verification_report,
+    )
+
+    degraded = (
+        (
+            updated_pipeline.anomaly_report is not None
+            and updated_pipeline.anomaly_report.execution_status == "degraded"
+        )
+        or (
+            updated_pipeline.diagnostic_report is not None
+            and (
+                updated_pipeline.diagnostic_report.execution_status == "degraded"
+                or updated_pipeline.diagnostic_report.diagnostic_status == "inconclusive"
+            )
+        )
+        or any(rb.status == RunbookStatus.BLOCKED for rb in updated_pipeline.runbooks)
+    )
+
+    if merged_status not in {ExecutionStatus.DRY_RUN, ExecutionStatus.SUCCESS}:
+        degraded = True
+    if (
+        new_ctrl.verification_report is not None
+        and new_ctrl.verification_report.overall_status != VerificationReportStatus.VERIFIED
+    ):
+        degraded = True
+
+    return PipelineReport(
+        run_id=updated_pipeline.run_id,
+        started_at=updated_pipeline.started_at,
+        completed_at=updated_pipeline.completed_at,
+        duration_ms=updated_pipeline.duration_ms,
+        status=PipelineStatus.DEGRADED if degraded else PipelineStatus.SUCCESS,
+        anomaly_report=updated_pipeline.anomaly_report,
+        diagnostic_report=updated_pipeline.diagnostic_report,
+        runbooks=updated_pipeline.runbooks,
+        executor_control_report=merged_ctrl,
+    )
+
+
 def create_default_app(settings: Settings | None = None) -> FastAPI:
     """Build the default runtime FastAPI app from environment settings."""
 
@@ -360,14 +487,21 @@ def create_default_app(settings: Settings | None = None) -> FastAPI:
         import docker
 
         docker_client = docker.from_env()
+        monitored = (
+            active_settings.monitored_containers or active_settings.allowed_remediation_containers
+        )
         health_provider: HealthProvider = HealthEngine(
             prometheus_client,
-            docker_collector=DockerHealthCollector(docker_client),
+            docker_collector=DockerHealthCollector(
+                docker_client,
+                monitored_containers=monitored,
+            ),
         )
         orchestrator = create_docker_remediation_orchestrator(
             prometheus_client=prometheus_client,
             docker_client=docker_client,
             allowed_containers=active_settings.allowed_remediation_containers,
+            monitored_containers=monitored,
             approval_gate=approval_gate,
             use_prometheus_history=True,
             restart_timeout_seconds=active_settings.docker_restart_timeout_seconds,

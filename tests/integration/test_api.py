@@ -160,16 +160,16 @@ async def test_api_dashboard_and_health_endpoints(tmp_path):
             transport=httpx.ASGITransport(app=app),
             base_url="http://test",
         ) as client:
-            ui_resp = await client.get("/")
-            assert ui_resp.status_code == 200
-            for expected in (
-                "SentinelIOps Console",
-                "Detected Anomalies",
-                "Infrastructure Health",
-                "Recent Pipeline Runs",
-                "Runbooks &amp; Human Approval",
+            for path, marker in (
+                ("/", 'ACTIVE_PAGE = "overview"'),
+                ("/approvals", 'ACTIVE_PAGE = "approvals"'),
+                ("/diagnostics", 'ACTIVE_PAGE = "diagnostics"'),
+                ("/history", 'ACTIVE_PAGE = "history"'),
             ):
-                assert expected in ui_resp.text
+                ui_resp = await client.get(path)
+                assert ui_resp.status_code == 200
+                assert "SentinelIOps" in ui_resp.text
+                assert marker in ui_resp.text
 
             health_resp = await client.get("/health")
             assert health_resp.status_code == 200
@@ -276,6 +276,33 @@ async def test_api_pipeline_run_and_approval_execution_flow(tmp_path):
                 },
             )
             assert replay_resp.status_code == 409
+
+            # Rejecting a second step preserves memory_004 as SUCCEEDED.
+            second_resp = await client.post(
+                f"/api/v1/runbooks/{memory_rb['runbook_id']}/decision",
+                json={
+                    "step_id": "memory_005",
+                    "outcome": "rejected",
+                    "decided_by": "oncall@sentinelops",
+                    "reason": "Keep current resource limits.",
+                },
+            )
+            assert second_resp.status_code == 200
+            assert container.restart_calls == [10]
+            merged_steps = {
+                (s["runbook_id"], s["step_id"]): s["status"]
+                for s in second_resp.json()["executor_control_report"]["execution_report"][
+                    "step_results"
+                ]
+            }
+            assert (
+                merged_steps[(memory_rb["runbook_id"], "memory_004")]
+                == StepExecutionStatus.SUCCEEDED.value
+            )
+            assert (
+                merged_steps[(memory_rb["runbook_id"], "memory_005")]
+                == StepExecutionStatus.APPROVAL_REJECTED.value
+            )
     finally:
         store.close()
 

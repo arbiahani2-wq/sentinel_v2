@@ -165,3 +165,20 @@ def test_collect_rejects_invalid_container_inspection():
 
     with pytest.raises(DockerHealthCollectorError):
         DockerHealthCollector(client).collect()
+
+
+def test_collect_filters_to_monitored_containers():
+    client = FakeDockerClient(
+        [
+            FakeContainer("checkout", {"Status": "running", "Health": {"Status": "healthy"}}),
+            FakeContainer("old-stopped-v1", {"Status": "exited"}),
+        ]
+    )
+
+    components = DockerHealthCollector(
+        client,
+        monitored_containers=["checkout"],
+    ).collect()
+
+    assert list(components) == ["container:checkout"]
+    assert components["container:checkout"].status == HealthStatus.HEALTHY

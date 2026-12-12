@@ -115,6 +115,9 @@ class DiagnosticEnrichment(BaseModel):
         default_factory=list,
         max_length=30,
     )
+    root_cause_analysis: str | None = Field(default=None, max_length=1500)
+    evidence_correlations: list[str] = Field(default_factory=list, max_length=10)
+    additional_checks: list[str] = Field(default_factory=list, max_length=10)
 
     @model_validator(mode="after")
     def validate_unique_hypothesis_ids(self) -> DiagnosticEnrichment:

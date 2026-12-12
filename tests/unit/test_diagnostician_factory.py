@@ -70,9 +70,17 @@ def test_diagnostician_factory_enables_ollama_when_configured(monkeypatch):
     )
     assert create_diagnostician_agent()._enricher is None
 
+    flag_off = Settings(_env_file=None, ollama_enabled=True)
+    monkeypatch.setattr(
+        "sentinelops.agents.factory.get_settings",
+        lambda: flag_off,
+    )
+    assert create_diagnostician_agent()._enricher is None
+
     enabled = Settings(
         _env_file=None,
         ollama_enabled=True,
+        ollama_diagnostic_enabled=True,
         ollama_base_url="http://localhost:11434",
         ollama_model="qwen3.5:2b",
     )

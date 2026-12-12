@@ -12,7 +12,7 @@ services:
     ports:
       - "${PROMETHEUS_PORT}:9090"
     volumes:
-      - ${HOME}/sentinelops-ai/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ${SENTINELOPS_DIR:-${HOME}/sentinelops-ai}/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - sentinelops-prometheus-data:/prometheus
     restart: unless-stopped
     deploy:
@@ -32,7 +32,7 @@ services:
       GF_SERVER_ROOT_URL: "http://localhost:${GRAFANA_PORT}/"
     volumes:
       - sentinelops-grafana-data:/var/lib/grafana
-      - ${HOME}/sentinelops-ai/monitoring/grafana/provisioning/datasources/prometheus.yaml:/etc/grafana/provisioning/datasources/prometheus.yaml:ro
+      - ${SENTINELOPS_DIR:-${HOME}/sentinelops-ai}/monitoring/grafana/provisioning/datasources/prometheus.yaml:/etc/grafana/provisioning/datasources/prometheus.yaml:ro
     depends_on:
       prometheus:
         condition: service_started
@@ -48,8 +48,8 @@ services:
       - --config=/etc/otelcol-config-sentinelops.yml
       - --feature-gates=service.profilesSupport
     volumes:
-      - ${HOME}/sentinelops-ai/monitoring/otel/otelcol-config-base.yaml:/etc/otelcol-config-sentinelops-base.yml:ro
-      - ${HOME}/sentinelops-ai/monitoring/otel/otelcol-config-sentinelops.yaml:/etc/otelcol-config-sentinelops.yml:ro
+      - ${SENTINELOPS_DIR:-${HOME}/sentinelops-ai}/monitoring/otel/otelcol-config-base.yaml:/etc/otelcol-config-sentinelops-base.yml:ro
+      - ${SENTINELOPS_DIR:-${HOME}/sentinelops-ai}/monitoring/otel/otelcol-config-sentinelops.yaml:/etc/otelcol-config-sentinelops.yml:ro
     depends_on:
       prometheus:
         condition: service_started

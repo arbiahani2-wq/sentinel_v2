@@ -7,6 +7,8 @@ from sentinelops.core.config import Settings
 def test_ollama_is_disabled_by_default():
     settings = Settings(_env_file=None)
     assert settings.ollama_enabled is False
+    assert settings.ollama_diagnostic_enabled is False
+    assert settings.ollama_runbook_enabled is True
 
 
 def test_ollama_default_configuration():

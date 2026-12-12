@@ -119,18 +119,13 @@ def test_rejects_duplicate_runbook_ids():
 def test_system_prompt_contains_safety_rules():
     prompt = RUNBOOK_ENRICHMENT_SYSTEM_PROMPT
 
-    assert "N'invente aucune commande shell" in prompt
-    assert "Ne modifie aucune instruction originale" in prompt
-    assert "Ne transfère jamais à une étape une information" in prompt
-    assert "Ne recommande aucune correction" in prompt
-    assert "N'ajoute aucun nombre ou seuil absent" in prompt
-    assert "français grammatical et naturel" in prompt
-    assert "une ou deux phrases courtes" in prompt
-    assert "EXEMPLE DE STYLE" in prompt
-    assert "vocabulaire français courant et professionnel" in prompt
-    assert "examiner, vérifier, relever, comparer" in prompt
-    assert "N'utilise jamais « inspectuer »" in prompt
-    assert "l'orthographe, les accords" in prompt
-    assert "Aucune vérification importante ne" in prompt
-    assert "La concision ne doit jamais entraîner" in prompt
-    assert "jusqu'à trois phrases" in prompt
+    assert "Do not invent shell commands or remediation procedures." in prompt
+    assert "Never modify any original instruction." in prompt
+    assert "Never transfer information from one step to another step." in prompt
+    assert "Do not add unrequested action recommendations." in prompt
+    assert "Do not invent thresholds, percentages, or criticality levels." in prompt
+    assert "Use clear, natural English grammar and concise sentences" in prompt
+    assert "1 to 3 sentences" in prompt
+    assert "without omitting important checks" in prompt
+    assert "STYLE EXAMPLE" in prompt
+    assert "inspect, verify, review, compare" in prompt

@@ -1,8 +1,17 @@
+from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
 import pytest
 
+from sentinelops.agents.runbook_generator import RunbookGeneratorAgent
+from sentinelops.models.diagnosis import (
+    DiagnosticConfidence,
+    DiagnosticEvidence,
+    DiagnosticEvidenceSource,
+    DiagnosticReport,
+    IncidentHypothesis,
+)
 from sentinelops.models.runbook import RunbookStepType
 from sentinelops.remediation.docker_executor import (
     DOCKER_ACTIONS,
@@ -364,3 +373,52 @@ def test_docker_registry_and_catalog_require_human_approval():
         for step in action_steps:
             assert step.requires_human_approval is True
             assert registry.is_registered(step.action_ref)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("docker_status", "expected_actions"),
+    [
+        ("running", {"docker.container.restart", "docker.container.stop"}),
+        ("exited", {"docker.container.start"}),
+    ],
+)
+async def test_runbook_generator_filters_actions_by_docker_status(
+    docker_status: str,
+    expected_actions: set[str],
+):
+    now = datetime.now(UTC)
+    registry = create_docker_action_registry()
+    agent = RunbookGeneratorAgent(
+        catalog=RunbookCatalog(include_remediation_steps=True),
+        action_registry=registry,
+    )
+    diagnosis = DiagnosticReport(
+        source_run_id=uuid4(),
+        diagnostic_status="findings",
+        health_status="available",
+        started_at=now,
+        completed_at=now,
+        duration_ms=1.0,
+        anomaly_count=0,
+        hypotheses=[
+            IncidentHypothesis(
+                code="CONTAINER_HEALTH_DEGRADATION",
+                title="Container health degradation",
+                summary="Container is not healthy.",
+                confidence=DiagnosticConfidence.MEDIUM,
+                affected_resources=["container:checkout"],
+                evidence=[
+                    DiagnosticEvidence(
+                        source=DiagnosticEvidenceSource.HEALTH,
+                        description="Container health status observed.",
+                        details={"docker_status": docker_status},
+                    )
+                ],
+            )
+        ],
+    )
+
+    runbooks = await agent.run(diagnosis)
+    actions = {step.action_ref for step in runbooks[0].steps if step.action_ref is not None}
+    assert actions == expected_actions

@@ -16,13 +16,16 @@ class Settings(BaseSettings):
     monitor_enabled: bool = False
     monitor_interval_seconds: float = Field(default=60.0, gt=0)
 
-    # Remediation safety allowlists (fail-closed by default).
+    # Remediation and health monitoring allowlists.
+    monitored_containers: list[str] = Field(default_factory=list)
     allowed_remediation_containers: list[str] = Field(default_factory=list)
     authorized_approvers: list[str] = Field(default_factory=list)
     docker_restart_timeout_seconds: int = Field(default=10, gt=0)
 
     # Optional local LLM configuration.
     ollama_enabled: bool = False
+    ollama_diagnostic_enabled: bool = False
+    ollama_runbook_enabled: bool = True
     ollama_base_url: str = "http://172.25.160.1:11434"
     ollama_model: str = "qwen3.5:2b"
     ollama_timeout_seconds: float = Field(default=90.0, gt=0)

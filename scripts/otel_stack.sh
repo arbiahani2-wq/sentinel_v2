@@ -3,13 +3,13 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SENTINELOPS_DIR="${SENTINELOPS_DIR:-$(cd "$SCRIPT_DIR/.." && pwd)}"
+export SENTINELOPS_DIR
 OTEL_DEMO_DIR="${OTEL_DEMO_DIR:-$HOME/opentelemetry-demo}"
 OVERLAY_FILE="$SENTINELOPS_DIR/deploy/docker-compose.otel.yaml"
 
 DEV_SERVICES=(
   prometheus
   otel-collector
-  frontend-proxy
   frontend
   checkout
   cart
@@ -21,7 +21,7 @@ usage() {
 Usage: ./scripts/otel_stack.sh <command> [extra docker compose args]
 
 Commands:
-  dev          Start lightweight OpenTelemetry Demo subset (7 core containers, --no-deps)
+  dev          Start lightweight OpenTelemetry Demo subset (6 core containers, --no-deps)
   demo         Start full OpenTelemetry Demo stack with SentinelIOps overlay
   status       Show running Compose services
   stop         Stop and remove Compose containers (preserves images and named volumes)
@@ -49,6 +49,7 @@ require_paths() {
 run_compose() {
   require_paths
   docker compose \
+    --project-directory "$OTEL_DEMO_DIR" \
     -f "$OTEL_DEMO_DIR/compose.yaml" \
     -f "$OVERLAY_FILE" \
     "$@"

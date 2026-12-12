@@ -765,7 +765,7 @@ async def test_docker_remediation_orchestrator_end_to_end():
         for step in pending_exec.step_results
         if step.status == StepExecutionStatus.AWAITING_APPROVAL
     ]
-    assert len(awaiting_steps) == 5
+    assert len(awaiting_steps) == 4
 
     # Approve restart + scale_resources on MEMORY_PRESSURE; reject the rest.
     approved_step_ids = {"memory_004", "memory_005"}

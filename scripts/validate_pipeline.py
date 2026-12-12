@@ -102,11 +102,13 @@ async def main(args: argparse.Namespace) -> None:
         )
 
         async with PrometheusClient(base_url=args.url) as prometheus:
+            monitored = args.monitor_container or args.allow_container or None
             if args.allow_container:
                 orchestrator = create_docker_remediation_orchestrator(
                     prometheus_client=prometheus,
                     docker_client=docker_client,
                     allowed_containers=args.allow_container,
+                    monitored_containers=monitored,
                     approval_gate=gate,
                     use_prometheus_history=not args.no_history,
                     history_window_seconds=args.window,
@@ -115,7 +117,10 @@ async def main(args: argparse.Namespace) -> None:
             else:
                 health_engine = HealthEngine(
                     client=prometheus,
-                    docker_collector=DockerHealthCollector(docker_client),
+                    docker_collector=DockerHealthCollector(
+                        docker_client,
+                        monitored_containers=monitored,
+                    ),
                 )
                 orchestrator = create_sentinelops_orchestrator(
                     prometheus_client=prometheus,
@@ -201,6 +206,12 @@ if __name__ == "__main__":
         action="append",
         default=[],
         help="Container name allowlisted for controlled restart (repeatable).",
+    )
+    parser.add_argument(
+        "--monitor-container",
+        action="append",
+        default=[],
+        help="Container name to include in Docker health monitoring (repeatable).",
     )
     parser.add_argument(
         "--approver",
