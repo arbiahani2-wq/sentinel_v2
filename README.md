@@ -4,7 +4,7 @@
 
 SentinelIOps is a Python-based AIOps project designed to monitor a simulated microservices environment, detect abnormal behavior, support incident diagnosis, generate remediation runbooks (with optional local LLM enrichment), and perform controlled remediation with human approval.
 
-The project is being developed incrementally. On the `develop` branch, the full backend platform is implemented and tested with in-memory/fake infrastructure doubles: observability and health monitoring (Phase 1), four anomaly-detection methods (Phase 2), the four agents with optional Ollama runbook enrichment (Phase 3), the Python orchestrator, SQLite persistence, and periodic monitoring loop (Phase 4), the allowlisted Docker remediation executor and safety gates (Phase 5), and the FastAPI backend with a supervision/approval web UI (Phase 6). Live end-to-end validation and calibration against a running OpenTelemetry Demo stack (Phase 7) remain to be performed.
+The project is being developed incrementally. On the `develop` branch, the platform is implemented and tested with unit, integration, and LLM test suites: observability and health monitoring (Phase 1), four anomaly-detection methods (Phase 2), the four agents with independent Ollama feature flags and evidence-based RCA support in Agent 2 (Phase 3), the Python orchestrator, SQLite persistence, and periodic monitoring loop (Phase 4), the allowlisted Docker remediation executor and safety gates (Phase 5), and the FastAPI backend with a multi-page English operator console (Phase 6). Full live calibration against the complete OpenTelemetry Demo stack (Phase 7) remains ongoing.
 
 ## Project goals
 
@@ -35,13 +35,13 @@ A conventional Python orchestrator coordinates the workflow. It is not a fifth a
 |---|---|---|
 | Phase 1 | Observability, metrics collection and health monitoring | Implemented and tested |
 | Phase 2 | Threshold, Z-Score, EWMA and Isolation Forest detection | Implemented and tested |
-| Phase 3 | Four agents (`AnomalyDetector`, `Diagnostician`, `RunbookGenerator`, `ExecutorControl`) and optional Ollama enrichment (`DiagnosticEnricher`, `RunbookEnricher`) | Implemented and tested |
+| Phase 3 | Four agents (`AnomalyDetector`, `Diagnostician`, `RunbookGenerator`, `ExecutorControl`), `DockerEvidenceCollector` for Agent 2 RCA, and per-agent Ollama enrichment (`OLLAMA_DIAGNOSTIC_ENABLED`, `OLLAMA_RUNBOOK_ENABLED`) | Implemented and tested |
 | Phase 4 | Python orchestration (`SentinelOpsOrchestrator`), SQLite persistence (`SQLiteStore`), and periodic monitoring (`MonitoringRunner`) | Implemented and tested |
 | Phase 5 | Safety controls (`ActionRegistry`, `ApprovalGate`, `ExecutionEngine`, `PostExecutionVerifier`) and allowlisted Docker executors (`restart`, `start`, `stop`, `pause`, `unpause`, `scale_resources`) | Implemented and tested |
-| Phase 6 | FastAPI backend (`src/sentinelops/api/`) and supervision/approval web UI | Implemented and tested |
-| Phase 7 | End-to-end validation, deployment and final demonstration | Planned |
+| Phase 6 | FastAPI backend (`src/sentinelops/api/`) and multi-page English operator console (`/`, `/approvals`, `/diagnostics`, `/history`) | Implemented and tested |
+| Phase 7 | End-to-end validation, deployment and final demonstration | Dry-run validated (WSL + Ollama) |
 
-**Validation:** Verified with `pytest`, `ruff check src tests`, and `ruff format --check src tests` (492 passing tests).
+**Validation:** Verified with `ruff check src tests scripts/validate_pipeline.py`, `ruff format --check src tests scripts/validate_pipeline.py`, and `pytest -q` (499 passing tests).
 
 ## Architecture overview
 
@@ -129,10 +129,10 @@ sentinelops-ai/
 │   └── validate_pipeline.py
 ├── src/sentinelops/
 │   ├── agents/                 # AnomalyDetector, Diagnostician, RunbookGenerator, ExecutorControl, factory
-│   ├── api/                    # FastAPI app, schemas, and supervision/approval UI
+│   ├── api/                    # FastAPI app, schemas, and multi-page English operator console
 │   ├── collectors/             # Prometheus client, metrics and history collectors
 │   ├── core/                   # Settings, detection rules loader, SentinelOpsOrchestrator, SQLiteStore, MonitoringRunner
-│   ├── diagnostics/            # Correlator, analyzer, confidence evaluator
+│   ├── diagnostics/            # Correlator, analyzer, confidence evaluator, DockerEvidenceCollector
 │   ├── health/                 # Docker and Prometheus health engine
 │   ├── llm/                    # Ollama client, prompts, retry, schemas, DiagnosticEnricher, RunbookEnricher
 │   ├── ml/                     # Threshold, Z-Score, EWMA, Isolation Forest, engine
@@ -191,7 +191,7 @@ The `.env.example` file documents the application settings. Copy it to `.env` an
 
 ## Start the monitoring environment
 
-The OpenTelemetry Demo is maintained in a separate repository (`~/opentelemetry-demo`). To save disk and RAM during daily development, use the selective `dev` mode (7 core containers instead of all 22):
+The OpenTelemetry Demo is maintained in a separate repository (`~/opentelemetry-demo`). To save disk and RAM during daily development, use the selective `dev` mode (6 core containers: `prometheus`, `otel-collector`, `frontend`, `checkout`, `cart`, `valkey-cart` instead of all 22):
 
 ```bash
 # Lightweight development subset (recommended daily)
@@ -226,13 +226,34 @@ Development endpoints observed during implementation:
 
 The actual host ports depend on the Compose environment variables.
 
+To keep only the 6 core containers auto-starting when Docker Desktop launches, set `--restart=no` on the remaining demo containers and `--restart=unless-stopped` on the core 6.
+
 ## Run the FastAPI backend and UI
 
 ```bash
 uvicorn sentinelops.api.app:create_default_app --factory --host 0.0.0.0 --port 8000
 ```
 
-Configure `ALLOWED_REMEDIATION_CONTAINERS` and `AUTHORIZED_APPROVERS` in `.env` before approving `LIVE` container restarts (both default to empty / fail-closed).
+Operator console routes:
+
+- `http://localhost:8000/` — Overview (pipeline stepper, KPIs, sorted infrastructure health)
+- `http://localhost:8000/approvals` — Approvals (container-grouped queue, approve/reject, rollback toggle)
+- `http://localhost:8000/diagnostics` — Diagnostics & Runbooks (anomalies, RCA, evidence correlations, additional checks)
+- `http://localhost:8000/history` — Run History (persisted SQLite runs)
+
+Configure `ALLOWED_REMEDIATION_CONTAINERS`, `MONITORED_CONTAINERS`, and `AUTHORIZED_APPROVERS` in `.env` before approving `LIVE` container actions (fail-closed by default).
+
+### Ollama LLM configuration
+
+Agents 1 and 4 stay strictly deterministic (no LLM). Agents 2 and 3 can be enabled independently:
+
+```env
+OLLAMA_ENABLED=true
+OLLAMA_BASE_URL=http://172.25.160.1:11434
+OLLAMA_MODEL=qwen3.5:2b
+OLLAMA_DIAGNOSTIC_ENABLED=false   # Agent 2 RCA (metrics, health, bounded Docker state/logs)
+OLLAMA_RUNBOOK_ENABLED=true       # Agent 3 runbook step explanations
+```
 
 ## End-to-end validation script (WSL / Docker)
 
@@ -247,9 +268,9 @@ python scripts/validate_pipeline.py --mode live --allow-container checkout --app
 ## Run quality checks and tests
 
 ```bash
-ruff check src tests
-ruff format --check src tests
-pytest -v
+ruff check src tests scripts/validate_pipeline.py
+ruff format --check src tests scripts/validate_pipeline.py
+pytest -q
 ```
 
 ## Safety and design principles

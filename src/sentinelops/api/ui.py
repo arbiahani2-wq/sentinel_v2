@@ -4,6 +4,29 @@ from typing import Literal
 
 PageName = Literal["overview", "approvals", "diagnostics", "history"]
 
+_NAV_ICONS: dict[PageName, str] = {
+    "overview": (
+        '<svg viewBox="0 0 24 24" aria-hidden="true">'
+        '<rect x="3" y="3" width="7" height="9" rx="1.5"/>'
+        '<rect x="14" y="3" width="7" height="5" rx="1.5"/>'
+        '<rect x="14" y="12" width="7" height="9" rx="1.5"/>'
+        '<rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>'
+    ),
+    "approvals": (
+        '<svg viewBox="0 0 24 24" aria-hidden="true">'
+        '<path d="M9 12l2 2 4-4"/>'
+        '<path d="M12 3l7 4v5c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V7l7-4z"/></svg>'
+    ),
+    "diagnostics": (
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>'
+    ),
+    "history": (
+        '<svg viewBox="0 0 24 24" aria-hidden="true">'
+        '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>'
+        '<path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>'
+    ),
+}
+
 _NAV_ITEMS: tuple[tuple[PageName, str, str], ...] = (
     ("overview", "/", "Overview"),
     ("approvals", "/approvals", "Approvals"),
@@ -15,9 +38,14 @@ _NAV_ITEMS: tuple[tuple[PageName, str, str], ...] = (
 def render_page(active_page: PageName = "overview") -> str:
     """Render one focused page of the SentinelIOps operator console."""
 
+    pending_badge = '<span id="nav-pending-badge" class="nav-count" hidden>0</span>'
     nav_links = "\n".join(
         f'      <a class="nav-link{" active" if key == active_page else ""}" '
-        f'href="{href}">{label}</a>'
+        f'data-nav="{key}" href="{href}"'
+        f"{' aria-current="page"' if key == active_page else ''}>"
+        f'<span class="nav-label">{_NAV_ICONS[key]}<span>{label}</span></span>'
+        f"{pending_badge if key == 'approvals' else ''}"
+        f"</a>"
         for key, href, label in _NAV_ITEMS
     )
 
@@ -35,26 +63,37 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
   <title>SentinelIOps Console</title>
   <style>
     :root {
-      --bg: #f4f6f9;
+      --bg: #f3f5f8;
       --surface: #ffffff;
       --surface-soft: #f8fafc;
+      --surface-hover: #f1f5f9;
       --border: #e2e8f0;
       --border-strong: #cbd5e1;
       --text: #0f172a;
-      --muted: #475569;
+      --text-secondary: #334155;
+      --muted: #64748b;
       --primary: #2563eb;
       --primary-hover: #1d4ed8;
       --primary-soft: #eff6ff;
+      --primary-border: #bfdbfe;
       --ok: #059669;
+      --ok-text: #065f46;
       --ok-soft: #ecfdf5;
+      --ok-border: #a7f3d0;
       --warn: #d97706;
+      --warn-text: #92400e;
       --warn-soft: #fffbeb;
+      --warn-border: #fde68a;
       --err: #dc2626;
+      --err-text: #991b1b;
       --err-soft: #fef2f2;
-      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --err-border: #fecaca;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
       --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       --radius: 12px;
-      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+      --radius-sm: 8px;
+      --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
     }
 
     * { box-sizing: border-box; }
@@ -66,6 +105,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
       color: var(--text);
       line-height: 1.5;
       min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
     }
 
     :focus-visible {
@@ -82,58 +122,105 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
 
     .layout {
       display: grid;
-      grid-template-columns: 240px minmax(0, 1fr);
+      grid-template-columns: 256px minmax(0, 1fr);
       min-height: 100vh;
     }
 
     .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
       background: var(--surface);
       border-right: 1px solid var(--border);
-      padding: 20px 14px;
+      padding: 20px 14px 16px;
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 22px;
     }
 
     .brand {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 11px;
       padding: 0 6px;
+      text-decoration: none;
+      color: inherit;
     }
 
     .brand-icon {
-      width: 34px;
-      height: 34px;
-      border-radius: 9px;
-      background: var(--primary);
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
       color: #fff;
       display: grid;
       place-items: center;
       font-weight: 800;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
+      letter-spacing: -0.02em;
       flex-shrink: 0;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
     }
 
-    .brand-name { font-weight: 700; font-size: 1rem; }
-    .brand-sub { font-size: 0.76rem; color: var(--muted); }
+    .brand-name { font-weight: 700; font-size: 0.98rem; letter-spacing: -0.01em; }
+    .brand-sub { font-size: 0.74rem; color: var(--muted); }
 
-    .nav { display: grid; gap: 4px; }
+    .nav-section-label {
+      padding: 0 10px 6px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .nav { display: grid; gap: 3px; }
 
     .nav-link {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 10px 12px;
-      border-radius: 8px;
+      gap: 8px;
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
       text-decoration: none;
-      color: var(--muted);
-      font-weight: 600;
-      font-size: 0.9rem;
+      color: var(--text-secondary);
+      font-weight: 500;
+      font-size: 0.88rem;
+      transition: background 0.14s ease, color 0.14s ease;
     }
 
-    .nav-link:hover { background: var(--surface-soft); color: var(--text); }
-    .nav-link.active { background: var(--primary-soft); color: var(--primary); }
+    .nav-label { display: inline-flex; align-items: center; gap: 9px; min-width: 0; }
+    .nav-label svg {
+      width: 17px;
+      height: 17px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.85;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+      opacity: 0.85;
+    }
+
+    .nav-link:hover { background: var(--surface-hover); color: var(--text); }
+    .nav-link.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 600;
+    }
+    .nav-link.active svg { opacity: 1; }
+
+    .nav-count {
+      background: var(--warn-soft);
+      color: var(--warn-text);
+      border: 1px solid var(--warn-border);
+      border-radius: 999px;
+      padding: 1px 7px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
 
     .side-footer {
       margin-top: auto;
@@ -142,16 +229,28 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
       background: var(--surface-soft);
       border: 1px solid var(--border);
       display: grid;
-      gap: 8px;
+      gap: 9px;
       font-size: 0.82rem;
+    }
+
+    .side-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--muted);
+      font-size: 0.75rem;
     }
 
     .main-area { display: flex; flex-direction: column; min-width: 0; }
 
     .topbar {
-      background: var(--surface);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
-      padding: 14px 24px;
+      padding: 13px 28px;
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
@@ -159,34 +258,64 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
       gap: 12px;
     }
 
-    .page-title { font-size: 1.05rem; font-weight: 700; margin: 0; }
+    .title-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .page-title {
+      font-size: 1.08rem;
+      font-weight: 700;
+      margin: 0;
+      letter-spacing: -0.015em;
+    }
+
+    .run-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
     .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
     .content {
-      max-width: 1040px;
+      max-width: 1120px;
       width: 100%;
       margin: 0 auto;
-      padding: 22px 24px 40px;
+      padding: 22px 28px 48px;
       display: grid;
       gap: 18px;
     }
+
+    #page-root { display: grid; gap: 18px; }
 
     button, .btn-link {
       border: 1px solid var(--border-strong);
       background: var(--surface);
       color: var(--text);
-      padding: 8px 14px;
-      border-radius: 8px;
-      font-size: 0.85rem;
+      padding: 8px 13px;
+      border-radius: var(--radius-sm);
+      font-size: 0.84rem;
       font-weight: 600;
+      font-family: inherit;
       cursor: pointer;
       text-decoration: none;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 6px;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+      box-shadow: var(--shadow-xs);
     }
 
-    button:hover:not(:disabled), .btn-link:hover { background: var(--surface-soft); }
+    button:hover:not(:disabled), .btn-link:hover {
+      background: var(--surface-hover);
+      border-color: #94a3b8;
+    }
 
     button.primary, .btn-link.primary {
       background: var(--primary);
@@ -200,10 +329,26 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     button.approve { background: var(--ok); border-color: var(--ok); color: #fff; }
-    button.approve:hover:not(:disabled) { background: #047857; }
+    button.approve:hover:not(:disabled) { background: #047857; border-color: #047857; }
 
-    button.reject { background: var(--surface); border-color: var(--err); color: var(--err); }
-    button.reject:hover:not(:disabled) { background: var(--err-soft); }
+    button.reject {
+      background: var(--surface);
+      border-color: var(--err-border);
+      color: var(--err);
+    }
+    button.reject:hover:not(:disabled) {
+      background: var(--err-soft);
+      border-color: var(--err);
+    }
+
+    button.ghost {
+      border-color: transparent;
+      background: transparent;
+      box-shadow: none;
+      color: var(--muted);
+      padding: 4px 8px;
+    }
+    button.ghost:hover:not(:disabled) { background: rgba(15, 23, 42, 0.06); color: var(--text); }
 
     button.filter-active {
       background: var(--primary-soft);
@@ -211,36 +356,55 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
       color: var(--primary);
     }
 
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
 
     input[type="text"] {
       border: 1px solid var(--border-strong);
       background: var(--surface);
       color: var(--text);
-      border-radius: 8px;
+      border-radius: var(--radius-sm);
       padding: 8px 11px;
-      font-size: 0.86rem;
-      min-width: 210px;
+      font-size: 0.85rem;
+      font-family: inherit;
+      min-width: 220px;
+      transition: border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    input[type="text"]:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+
+    input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--primary);
+      cursor: pointer;
     }
 
     #banner {
       display: none;
-      padding: 12px 16px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 14px;
       border-radius: 10px;
       border: 1px solid var(--border);
       background: var(--surface);
-      font-size: 0.9rem;
+      font-size: 0.87rem;
       font-weight: 500;
+      box-shadow: var(--shadow-xs);
     }
 
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 18px;
-      box-shadow: var(--shadow);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
       display: grid;
-      gap: 12px;
+      gap: 13px;
     }
 
     .section-head {
@@ -251,22 +415,42 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
       gap: 10px;
     }
 
-    h2 { margin: 0; font-size: 1rem; font-weight: 700; }
+    h2 { margin: 0; font-size: 0.98rem; font-weight: 700; letter-spacing: -0.01em; }
+    h3 { margin: 0; font-size: 0.9rem; font-weight: 700; color: var(--text); }
 
     .kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-    .kpi-label { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
-    .kpi-value { font-size: 1.7rem; font-weight: 700; }
-    .kpi-sub { font-size: 0.8rem; color: var(--muted); }
+    .kpi-card { gap: 6px; padding: 16px 18px; }
+    .kpi-label { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
+    .kpi-value {
+      font-size: 1.75rem;
+      font-weight: 750;
+      letter-spacing: -0.025em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+    }
+    .kpi-value.warn { color: var(--warn-text); }
+    .kpi-value.ok { color: var(--ok-text); }
+    .kpi-sub { font-size: 0.79rem; color: var(--muted); }
 
     .stepper { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 
     .step-chip {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px 14px;
+      border-radius: 11px;
+      padding: 13px 14px;
       display: grid;
-      gap: 4px;
+      gap: 5px;
+      text-decoration: none;
+      color: inherit;
+      box-shadow: var(--shadow-xs);
+      transition: border-color 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .step-chip:hover {
+      border-color: var(--primary-border);
+      box-shadow: var(--shadow-sm);
+      transform: translateY(-1px);
     }
 
     .step-chip-top {
@@ -274,26 +458,55 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      font-size: 0.84rem;
+      font-size: 0.83rem;
       font-weight: 700;
     }
 
     .badge {
       display: inline-flex;
       align-items: center;
+      gap: 5px;
       padding: 2px 9px;
       border-radius: 999px;
-      font-size: 0.74rem;
-      font-weight: 700;
+      font-size: 0.73rem;
+      font-weight: 650;
       background: var(--surface-soft);
       border: 1px solid var(--border);
-      color: var(--muted);
+      color: var(--text-secondary);
       white-space: nowrap;
+      font-variant-numeric: tabular-nums;
     }
 
-    .badge.ok { color: var(--ok); background: var(--ok-soft); border-color: #a7f3d0; }
-    .badge.warn { color: var(--warn); background: var(--warn-soft); border-color: #fde68a; }
-    .badge.err { color: var(--err); background: var(--err-soft); border-color: #fecaca; }
+    .badge::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: #94a3b8;
+      flex-shrink: 0;
+    }
+
+    .badge.ok { color: var(--ok-text); background: var(--ok-soft); border-color: var(--ok-border); }
+    .badge.ok::before { background: var(--ok); }
+    .badge.warn {
+      color: var(--warn-text);
+      background: var(--warn-soft);
+      border-color: var(--warn-border);
+    }
+    .badge.warn::before { background: var(--warn); }
+    .badge.err {
+      color: var(--err-text);
+      background: var(--err-soft);
+      border-color: var(--err-border);
+    }
+    .badge.err::before { background: var(--err); }
+    .badge.no-dot::before { display: none; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+    .badge.live-dot::before { animation: pulse 1.8s ease-in-out infinite; }
 
     .call-to-action {
       display: flex;
@@ -301,15 +514,16 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      padding: 14px 18px;
-      border-radius: 12px;
-      background: var(--warn-soft);
-      border: 1px solid #fde68a;
+      padding: 15px 18px;
+      border-radius: var(--radius);
+      background: linear-gradient(90deg, #fffbeb 0%, #fef3c7 100%);
+      border: 1px solid var(--warn-border);
+      box-shadow: var(--shadow-xs);
     }
 
     .health-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
       gap: 10px;
     }
 
@@ -322,19 +536,45 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
+    }
+
+    .health-tile.unhealthy { border-color: var(--err-border); background: var(--err-soft); }
+    .health-tile.degraded { border-color: var(--warn-border); background: var(--warn-soft); }
+
+    .group-block {
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 14px;
+      background: var(--surface-soft);
+      display: grid;
+      gap: 11px;
+    }
+
+    .group-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
     }
 
     .action-card {
       border: 1px solid var(--border);
-      background: var(--surface-soft);
+      background: var(--surface);
       border-radius: 10px;
-      padding: 16px;
+      padding: 14px 16px;
       display: grid;
-      gap: 10px;
+      gap: 9px;
     }
 
-    .action-card.pending { border-color: #fde68a; background: #fffdf5; }
+    .action-card.pending {
+      border-color: var(--warn-border);
+      border-left: 3px solid var(--warn);
+      background: #fffefa;
+    }
 
     .row {
       display: flex;
@@ -344,16 +584,35 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
       gap: 10px;
     }
 
-    .muted { color: var(--muted); font-size: 0.86rem; }
-    .mono { font-family: var(--mono); font-size: 0.8rem; word-break: break-word; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+    .muted { color: var(--muted); font-size: 0.84rem; }
+    .mono { font-family: var(--mono); font-size: 0.79rem; word-break: break-word; }
 
     .ai-box {
       background: var(--primary-soft);
-      border: 1px solid #bfdbfe;
+      border: 1px solid var(--primary-border);
+      border-left: 3px solid var(--primary);
       border-radius: 8px;
       padding: 10px 12px;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
       color: #1e3a8a;
+    }
+
+    .ai-box.rca {
+      background: #f5f3ff;
+      border-color: #ddd6fe;
+      border-left-color: #7c3aed;
+      color: #4c1d95;
+    }
+
+    .bullet-list {
+      margin: 4px 0 0;
+      padding-left: 18px;
+      color: var(--text-secondary);
+      font-size: 0.84rem;
+      display: grid;
+      gap: 3px;
     }
 
     .decision-row {
@@ -361,7 +620,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
       flex-wrap: wrap;
       gap: 8px;
       align-items: center;
-      padding-top: 8px;
+      padding-top: 10px;
       border-top: 1px solid var(--border);
     }
 
@@ -370,67 +629,114 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
       flex-wrap: wrap;
       gap: 10px;
       align-items: center;
-      background: var(--surface-soft);
+      justify-content: space-between;
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px 14px;
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      box-shadow: var(--shadow-xs);
     }
 
-    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 9px; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    .empty-state {
+      border: 1px dashed var(--border-strong);
+      border-radius: 10px;
+      padding: 28px 18px;
+      text-align: center;
+      display: grid;
+      justify-items: center;
+      gap: 8px;
+      color: var(--muted);
+      background: var(--surface-soft);
+    }
+
+    .empty-state strong { color: var(--text); font-size: 0.94rem; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+      font-variant-numeric: tabular-nums;
+    }
     th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); }
     th {
       background: var(--surface-soft);
-      font-size: 0.76rem;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
       text-transform: uppercase;
       color: var(--muted);
     }
+    tbody tr:hover { background: var(--surface-soft); }
     tr:last-child td { border-bottom: none; }
 
-    details { font-size: 0.82rem; color: var(--muted); }
-    summary { cursor: pointer; font-weight: 600; }
+    .link-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .btn-sm { padding: 5px 10px; font-size: 0.78rem; }
 
-    @media (max-width: 900px) {
+    details { font-size: 0.81rem; color: var(--muted); }
+    summary { cursor: pointer; font-weight: 600; user-select: none; }
+    details[open] summary { margin-bottom: 6px; }
+
+    @media (max-width: 960px) {
       .layout { grid-template-columns: 1fr; }
-      .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+      .sidebar {
+        position: static;
+        height: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        gap: 14px;
+      }
       .nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .nav-section-label { display: none; }
       .kpi-grid { grid-template-columns: 1fr; }
       .stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .topbar { padding: 12px 16px; }
+      .content { padding: 16px; }
     }
 
     @media (max-width: 560px) {
       .nav { grid-template-columns: 1fr; }
       .stepper { grid-template-columns: 1fr; }
-      .content { padding: 14px; }
       input[type="text"] { min-width: 0; width: 100%; }
+      .decision-row button { flex: 1; }
     }
   </style>
 </head>
 <body>
   <div class="layout">
     <aside class="sidebar">
-      <div class="brand">
+      <a class="brand" href="/">
         <div class="brand-icon" aria-hidden="true">SI</div>
         <div>
           <div class="brand-name">SentinelIOps</div>
           <div class="brand-sub">Supervised AIOps</div>
         </div>
-      </div>
-      <nav class="nav" aria-label="Primary navigation">
+      </a>
+      <div>
+        <div class="nav-section-label">Console</div>
+        <nav class="nav" aria-label="Primary navigation">
 __NAV_LINKS__
-      </nav>
+        </nav>
+      </div>
       <div class="side-footer">
         <div class="row">
-          <span>Monitoring</span>
+          <span style="font-weight:600;">Monitoring</span>
           <span id="monitor-badge" class="badge">...</span>
         </div>
         <button id="monitor-btn" onclick="toggleMonitor()">Start auto</button>
+        <div class="side-meta">
+          <span>Updated</span>
+          <span id="last-updated">—</span>
+        </div>
       </div>
     </aside>
 
     <div class="main-area">
       <header class="topbar">
-        <h1 id="page-title" class="page-title">SentinelIOps Console</h1>
+        <div class="title-group">
+          <h1 id="page-title" class="page-title">SentinelIOps Console</h1>
+          <span id="run-context-pill" class="run-pill" hidden></span>
+        </div>
         <div class="actions">
           <button id="btn-dry" class="primary" onclick="triggerScan('dry_run')">
             Scan (Dry-Run)
@@ -441,9 +747,12 @@ __NAV_LINKS__
       </header>
 
       <main class="content">
-        <div id="banner" role="status" aria-live="polite"></div>
+        <div id="banner" role="status" aria-live="polite">
+          <span id="banner-text"></span>
+          <button class="ghost btn-sm" onclick="hideBanner()" aria-label="Dismiss">&times;</button>
+        </div>
         <div id="page-root">
-          <div class="card"><div class="muted">Loading...</div></div>
+          <div class="card"><div class="muted">Loading console data...</div></div>
         </div>
       </main>
     </div>
@@ -453,7 +762,7 @@ __NAV_LINKS__
     const ACTIVE_PAGE = "__ACTIVE_PAGE__";
     const PAGE_TITLES = {
       overview: "Overview",
-      approvals: "Validation & Remediation",
+      approvals: "Approvals & Remediation",
       diagnostics: "Diagnostics & Runbooks",
       history: "Run History"
     };
@@ -514,28 +823,59 @@ __NAV_LINKS__
       return node;
     }
 
+    function formatTime(iso) {
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime()) ? String(iso || "—") : d.toLocaleString();
+    }
+
+    function relativeTime(iso) {
+      const ms = Date.now() - new Date(iso).getTime();
+      if (Number.isNaN(ms)) return "";
+      const sec = Math.max(0, Math.floor(ms / 1000));
+      if (sec < 60) return sec + "s ago";
+      const min = Math.floor(sec / 60);
+      if (min < 60) return min + "m ago";
+      const hr = Math.floor(min / 60);
+      if (hr < 24) return hr + "h ago";
+      return Math.floor(hr / 24) + "d ago";
+    }
+
     function showBanner(msg, tone) {
       const b = document.getElementById("banner");
-      b.textContent = msg;
-      b.style.display = "block";
+      document.getElementById("banner-text").textContent = msg;
+      b.style.display = "flex";
       if (tone === "err") {
-        b.style.borderColor = "#fecaca";
+        b.style.borderColor = "var(--err-border)";
         b.style.background = "var(--err-soft)";
-        b.style.color = "#991b1b";
+        b.style.color = "var(--err-text)";
       } else if (tone === "warn") {
-        b.style.borderColor = "#fde68a";
+        b.style.borderColor = "var(--warn-border)";
         b.style.background = "var(--warn-soft)";
-        b.style.color = "#92400e";
+        b.style.color = "var(--warn-text)";
       } else {
-        b.style.borderColor = "#a7f3d0";
+        b.style.borderColor = "var(--ok-border)";
         b.style.background = "var(--ok-soft)";
-        b.style.color = "#065f46";
+        b.style.color = "var(--ok-text)";
       }
     }
 
+    function hideBanner() {
+      document.getElementById("banner").style.display = "none";
+    }
+
     function getSelectedRunId() {
-      const params = new URLSearchParams(window.location.search);
-      return params.get("run_id");
+      return new URLSearchParams(window.location.search).get("run_id");
+    }
+
+    function withRunId(path, run) {
+      return run ? path + "?run_id=" + encodeURIComponent(run.run_id) : path;
+    }
+
+    function syncNavLinks(run) {
+      document.querySelectorAll("a.nav-link[data-nav]").forEach((a) => {
+        const base = a.getAttribute("href").split("?")[0];
+        a.setAttribute("href", withRunId(base, run));
+      });
     }
 
     function getCurrentRun() {
@@ -662,10 +1002,43 @@ __NAV_LINKS__
       badge.textContent = monitorRunning
         ? "Running (" + health.monitor.run_count + ")"
         : "Manual";
-      badge.className = "badge " + (monitorRunning ? "ok" : "");
+      badge.className = "badge " + (monitorRunning ? "ok live-dot" : "");
       const btn = document.getElementById("monitor-btn");
       btn.disabled = !health.monitor.configured;
       btn.textContent = monitorRunning ? "Stop auto" : "Start auto";
+    }
+
+    function updateNavPendingCount(count) {
+      const elCount = document.getElementById("nav-pending-badge");
+      if (!elCount) return;
+      elCount.textContent = String(count);
+      elCount.hidden = count <= 0;
+    }
+
+    function updateRunPill(run) {
+      const pill = document.getElementById("run-context-pill");
+      if (!run) {
+        pill.hidden = true;
+        return;
+      }
+      const isLatest = cachedRuns.length && cachedRuns[0].run_id === run.run_id;
+      const prefix = isLatest ? "Latest run" : "Historical run";
+      const rel = relativeTime(run.started_at);
+      pill.textContent = prefix + (rel ? " · " + rel : "") + " · " + labelFor(run.status);
+      pill.title = "Run ID: " + run.run_id + " (" + formatTime(run.started_at) + ")";
+      pill.hidden = false;
+    }
+
+    function buildEmptyState(title, body, btnText, btnAction) {
+      const box = el("div", "empty-state");
+      box.appendChild(el("strong", "", title));
+      box.appendChild(el("div", "muted", body));
+      if (btnText && btnAction) {
+        const b = el("button", "primary btn-sm", btnText);
+        b.onclick = btnAction;
+        box.appendChild(b);
+      }
+      return box;
     }
 
     function buildStepper(run) {
@@ -679,28 +1052,33 @@ __NAV_LINKS__
         [
           "1. Detection",
           a1 ? a1.execution_status : "idle",
-          a1 ? a1.anomaly_count + " anomaly(ies)" : "Awaiting scan"
+          a1 ? a1.anomaly_count + " anomaly(ies)" : "Awaiting scan",
+          withRunId("/diagnostics", run)
         ],
         [
           "2. Diagnosis",
           a2 ? a2.diagnostic_status : "idle",
-          a2 ? a2.hypotheses.length + " hypothesis(es)" : "Awaiting"
+          a2 ? a2.hypotheses.length + " hypothesis(es)" : "Awaiting",
+          withRunId("/diagnostics", run)
         ],
         [
           "3. Runbook",
           rbs.length ? rbs[0].status : (a2 ? "ok" : "idle"),
-          rbs.length ? rbs.length + " runbook(s)" : "None required"
+          rbs.length ? rbs.length + " runbook(s)" : "None required",
+          withRunId("/approvals", run)
         ],
         [
           "4. Remediation",
           a4 ? a4.execution_report.status : "idle",
           a4 && a4.verification_report
             ? "Verify: " + labelFor(a4.verification_report.overall_status)
-            : (a4 ? labelFor(a4.execution_report.status) : "Not executed")
+            : (a4 ? labelFor(a4.execution_report.status) : "Not executed"),
+          withRunId("/approvals", run)
         ]
       ];
-      for (const [title, st, sub] of steps) {
-        const chip = el("div", "step-chip");
+      for (const [title, st, sub, href] of steps) {
+        const chip = el("a", "step-chip");
+        chip.href = href;
         const top = el("div", "step-chip-top");
         top.appendChild(el("span", "", title));
         top.appendChild(el("span", "badge " + badgeTone(st), labelFor(st)));
@@ -748,13 +1126,13 @@ __NAV_LINKS__
         const cta = el("div", "call-to-action");
         const txt = el("div");
         txt.appendChild(
-          el("strong", "", pendingCount + " action(s) waiting for human approval.")
+          el("strong", "", pendingCount + " action(s) waiting for human approval")
         );
         txt.appendChild(
-          el("div", "muted", "Open the Approvals page to approve or reject.")
+          el("div", "muted", "Review proposed Docker actions before any live execution.")
         );
-        const link = el("a", "btn-link primary", "Open Approvals");
-        link.href = run ? "/approvals?run_id=" + run.run_id : "/approvals";
+        const link = el("a", "btn-link primary", "Review Approvals");
+        link.href = withRunId("/approvals", run);
         cta.appendChild(txt);
         cta.appendChild(link);
         root.appendChild(cta);
@@ -768,14 +1146,29 @@ __NAV_LINKS__
       const anomSub = run ? "Status: " + labelFor(run.status) : "No scan yet";
 
       const cards = [
-        ["Healthy components", healthyCount + " / " + comps.length, "Docker & Prometheus"],
-        ["Detected anomalies", String(anomalies), anomSub],
-        ["Pending actions", String(pendingCount), "Approval required"]
+        [
+          "Healthy components",
+          healthyCount + " / " + comps.length,
+          "Docker & Prometheus",
+          comps.length && healthyCount === comps.length ? "ok" : ""
+        ],
+        [
+          "Detected anomalies",
+          String(anomalies),
+          anomSub,
+          anomalies > 0 ? "warn" : ""
+        ],
+        [
+          "Pending actions",
+          String(pendingCount),
+          pendingCount > 0 ? "Human approval required" : "Queue clear",
+          pendingCount > 0 ? "warn" : "ok"
+        ]
       ];
-      for (const [lbl, val, sub] of cards) {
-        const c = el("div", "card");
+      for (const [lbl, val, sub, valTone] of cards) {
+        const c = el("div", "card kpi-card");
         c.appendChild(el("div", "kpi-label", lbl));
-        c.appendChild(el("div", "kpi-value", val));
+        c.appendChild(el("div", "kpi-value" + (valTone ? " " + valTone : ""), val));
         c.appendChild(el("div", "kpi-sub", sub));
         kpi.appendChild(c);
       }
@@ -791,34 +1184,56 @@ __NAV_LINKS__
 
       const grid = el("div", "health-grid");
       if (!infra) {
-        grid.appendChild(el("div", "muted", "Prometheus or Docker is unreachable."));
+        healthCard.appendChild(
+          buildEmptyState(
+            "Infrastructure unreachable",
+            "Verify Prometheus and Docker Desktop are running, then refresh.",
+            "Retry",
+            refreshPage
+          )
+        );
       } else {
-        for (const [name, check] of Object.entries(infra.components || {})) {
-          const tile = el("div", "health-tile");
+        const rank = { unhealthy: 0, degraded: 1, unknown: 2, healthy: 3 };
+        const entries = Object.entries(infra.components || {}).sort(
+          (a, b) => (rank[a[1].status] ?? 9) - (rank[b[1].status] ?? 9)
+        );
+        for (const [name, check] of entries) {
+          const tileCls =
+            check.status === "unhealthy"
+              ? "health-tile unhealthy"
+              : check.status === "degraded"
+                ? "health-tile degraded"
+                : "health-tile";
+          const tile = el("div", tileCls);
+          tile.title = check.message || "";
           tile.appendChild(el("span", "mono", name.replace("container:", "")));
           tile.appendChild(el("span", "badge " + badgeTone(check.status), labelFor(check.status)));
           grid.appendChild(tile);
         }
+        healthCard.appendChild(grid);
       }
-      healthCard.appendChild(grid);
       root.appendChild(healthCard);
     }
 
     function renderApprovalsPage(root, run) {
       const opBar = el("div", "operator-bar");
-      const lbl = el("label", "", "Authorized operator:");
+      const left = el("div", "actions");
+      const lbl = el("label", "", "Authorized operator");
       lbl.setAttribute("for", "operator-id");
       lbl.style.fontWeight = "600";
-      lbl.style.fontSize = "0.86rem";
+      lbl.style.fontSize = "0.85rem";
       const opInput = el("input");
       opInput.type = "text";
       opInput.id = "operator-id";
       opInput.value = getSavedOperatorId();
       opInput.placeholder = "e.g. operator@sentinelops";
       opInput.onchange = () => saveOperatorId(opInput.value);
-      opBar.appendChild(lbl);
-      opBar.appendChild(opInput);
-      opBar.appendChild(el("span", "muted", "Saved locally for your approval decisions."));
+      left.appendChild(lbl);
+      left.appendChild(opInput);
+      opBar.appendChild(left);
+      opBar.appendChild(
+        el("span", "muted", "Stored locally and recorded with each approval decision.")
+      );
       root.appendChild(opBar);
 
       const items = extractActionItems(run);
@@ -835,7 +1250,7 @@ __NAV_LINKS__
         ["all", "All (" + items.length + ")"]
       ];
       for (const [key, label] of defs) {
-        const b = el("button", approvalFilter === key ? "filter-active" : "", label);
+        const b = el("button", "btn-sm" + (approvalFilter === key ? " filter-active" : ""), label);
         b.onclick = () => {
           approvalFilter = key;
           renderPageContent();
@@ -846,6 +1261,7 @@ __NAV_LINKS__
       rbWrap.style.display = "inline-flex";
       rbWrap.style.alignItems = "center";
       rbWrap.style.gap = "6px";
+      rbWrap.style.marginLeft = "4px";
       const rbCheck = el("input");
       rbCheck.type = "checkbox";
       rbCheck.checked = showRollbacks;
@@ -864,63 +1280,92 @@ __NAV_LINKS__
 
       if (!visible.length) {
         filterCard.appendChild(
-          el(
-            "div",
-            "muted",
-            items.length
-              ? "No actions match this filter."
-              : "No remediation actions proposed yet. Run Scan (Live) above."
-          )
+          items.length
+            ? buildEmptyState(
+                "No actions match this filter",
+                "Switch to All or Completed to inspect other remediation steps."
+              )
+            : buildEmptyState(
+                "No remediation actions proposed",
+                "Run a Live or Dry-Run scan to analyze infrastructure health.",
+                "Run Dry-Run Scan",
+                () => triggerScan("dry_run")
+              )
         );
       } else {
-        for (const { rb, step, sr, canDecide } of visible) {
-          const card = el("div", "action-card" + (canDecide ? " pending" : ""));
-          const top = el("div", "row");
-          const friendly = ACTION_LABELS[step.action_ref] || step.title;
-          const targets = (rb.hypothesis.affected_resources || []).join(", ") || "Target";
-          top.appendChild(el("strong", "", friendly + " — " + targets));
-          const stVal = sr ? sr.status : rb.status;
-          top.appendChild(el("span", "badge " + badgeTone(stVal), labelFor(stVal)));
-          card.appendChild(top);
-          const incText = "Incident: " + rb.hypothesis.title + " (" + rb.hypothesis.code + ")";
-          card.appendChild(el("div", "muted", incText));
+        const grouped = new Map();
+        for (const item of visible) {
+          const targets = (item.rb.hypothesis.affected_resources || []).join(", ") || "Target";
+          if (!grouped.has(targets)) grouped.set(targets, []);
+          grouped.get(targets).push(item);
+        }
 
-          const aiExplain = rb.enrichment && rb.enrichment.step_explanations
-            ? rb.enrichment.step_explanations.find((x) => x.step_id === step.step_id)
-            : null;
-          if (aiExplain) {
-            card.appendChild(el("div", "ai-box", "AI explanation: " + aiExplain.explanation));
-          }
-          if (sr && (sr.output_summary || sr.error)) {
-            card.appendChild(el("div", "muted", "Result: " + (sr.output_summary || sr.error)));
-          }
-          if (canDecide) {
-            const drow = el("div", "decision-row");
-            const reason = el("input");
-            reason.type = "text";
-            reason.id = "reason-" + rb.runbook_id + "-" + step.step_id;
-            reason.placeholder = "Reason (optional)";
-            reason.setAttribute("aria-label", "Reason for " + step.step_id);
-            const btnOk = el("button", "approve", "Approve & Execute");
-            btnOk.onclick = () => submitDecision(rb.runbook_id, step.step_id, "approved", btnOk);
-            const btnNo = el("button", "reject", "Reject");
-            btnNo.onclick = () => submitDecision(rb.runbook_id, step.step_id, "rejected", btnNo);
-            drow.appendChild(reason);
-            drow.appendChild(btnOk);
-            drow.appendChild(btnNo);
-            card.appendChild(drow);
-          }
-
-          const det = el("details");
-          det.appendChild(el("summary", "", "Technical details"));
-          det.appendChild(
-            el("div", "mono", "action=" + step.action_ref + " | step=" + step.step_id)
+        for (const [target, groupItems] of grouped.entries()) {
+          const group = el("div", "group-block");
+          const gHead = el("div", "group-head");
+          gHead.appendChild(el("span", "mono", target));
+          const gPending = groupItems.filter((x) => x.canDecide).length;
+          const gLabel = gPending ? gPending + " pending" : groupItems.length + " item(s)";
+          gHead.appendChild(
+            el("span", "badge no-dot" + (gPending ? " warn" : ""), gLabel)
           );
-          if (sr && sr.intent_fingerprint) {
-            det.appendChild(el("div", "mono", "fingerprint=" + sr.intent_fingerprint));
+          group.appendChild(gHead);
+
+          for (const { rb, step, sr, canDecide } of groupItems) {
+            const card = el("div", "action-card" + (canDecide ? " pending" : ""));
+            const top = el("div", "row");
+            const friendly = ACTION_LABELS[step.action_ref] || step.title;
+            top.appendChild(el("strong", "", friendly));
+            const chips = el("div", "chip-row");
+            if (step.step_type === "rollback") {
+              chips.appendChild(el("span", "badge no-dot", "Rollback"));
+            }
+            const stVal = sr ? sr.status : rb.status;
+            chips.appendChild(el("span", "badge " + badgeTone(stVal), labelFor(stVal)));
+            top.appendChild(chips);
+            card.appendChild(top);
+
+            const incText = "Incident: " + rb.hypothesis.title + " (" + rb.hypothesis.code + ")";
+            card.appendChild(el("div", "muted", incText));
+
+            const aiExplain = rb.enrichment && rb.enrichment.step_explanations
+              ? rb.enrichment.step_explanations.find((x) => x.step_id === step.step_id)
+              : null;
+            if (aiExplain) {
+              card.appendChild(el("div", "ai-box", "AI explanation: " + aiExplain.explanation));
+            }
+            if (sr && (sr.output_summary || sr.error)) {
+              card.appendChild(el("div", "muted", "Result: " + (sr.output_summary || sr.error)));
+            }
+            if (canDecide) {
+              const drow = el("div", "decision-row");
+              const reason = el("input");
+              reason.type = "text";
+              reason.id = "reason-" + rb.runbook_id + "-" + step.step_id;
+              reason.placeholder = "Decision reason (optional)";
+              reason.setAttribute("aria-label", "Reason for " + step.step_id);
+              const btnOk = el("button", "approve", "Approve & Execute");
+              btnOk.onclick = () => submitDecision(rb.runbook_id, step.step_id, "approved", btnOk);
+              const btnNo = el("button", "reject", "Reject");
+              btnNo.onclick = () => submitDecision(rb.runbook_id, step.step_id, "rejected", btnNo);
+              drow.appendChild(reason);
+              drow.appendChild(btnOk);
+              drow.appendChild(btnNo);
+              card.appendChild(drow);
+            }
+
+            const det = el("details");
+            det.appendChild(el("summary", "", "Technical details"));
+            det.appendChild(
+              el("div", "mono", "action=" + step.action_ref + " | step=" + step.step_id)
+            );
+            if (sr && sr.intent_fingerprint) {
+              det.appendChild(el("div", "mono", "fingerprint=" + sr.intent_fingerprint));
+            }
+            card.appendChild(det);
+            group.appendChild(card);
           }
-          card.appendChild(det);
-          filterCard.appendChild(card);
+          filterCard.appendChild(group);
         }
       }
 
@@ -928,9 +1373,12 @@ __NAV_LINKS__
         ? run.executor_control_report.verification_report
         : null;
       if (verif) {
-        filterCard.appendChild(
-          el("div", "muted", "Post-execution verification: " + labelFor(verif.overall_status))
+        const vRow = el("div", "row");
+        vRow.appendChild(el("span", "muted", "Post-execution verification"));
+        vRow.appendChild(
+          el("span", "badge " + badgeTone(verif.overall_status), labelFor(verif.overall_status))
         );
+        filterCard.appendChild(vRow);
       }
       root.appendChild(filterCard);
     }
@@ -940,7 +1388,7 @@ __NAV_LINKS__
       const aHead = el("div", "section-head");
       const anomalies = run && run.anomaly_report ? run.anomaly_report.anomalies : [];
       aHead.appendChild(el("h2", "", "Detected Anomalies"));
-      const anomTone = "badge " + (anomalies.length ? "warn" : "ok");
+      const anomTone = "badge no-dot " + (anomalies.length ? "warn" : "ok");
       aHead.appendChild(el("span", anomTone, String(anomalies.length)));
       anomCard.appendChild(aHead);
       if (!anomalies.length) {
@@ -977,7 +1425,7 @@ __NAV_LINKS__
       const dHead = el("div", "section-head");
       const diag = run ? run.diagnostic_report : null;
       const dSt = diag ? diag.diagnostic_status : "idle";
-      dHead.appendChild(el("h2", "", "Diagnostics & Ollama Summary"));
+      dHead.appendChild(el("h2", "", "Diagnostics & Root Cause Analysis"));
       dHead.appendChild(el("span", "badge " + badgeTone(dSt), labelFor(dSt)));
       diagCard.appendChild(dHead);
       if (!diag || !diag.hypotheses.length) {
@@ -988,25 +1436,25 @@ __NAV_LINKS__
         }
         if (diag.enrichment && diag.enrichment.root_cause_analysis) {
           diagCard.appendChild(
-            el("div", "ai-box", "Root cause analysis: " + diag.enrichment.root_cause_analysis)
+            el("div", "ai-box rca", "Root cause analysis: " + diag.enrichment.root_cause_analysis)
           );
         }
         const corr = (diag.enrichment && diag.enrichment.evidence_correlations) || [];
         if (corr.length) {
           const cBox = el("div", "action-card");
-          cBox.appendChild(el("strong", "", "Evidence correlations"));
-          for (const line of corr) {
-            cBox.appendChild(el("div", "muted", "• " + line));
-          }
+          cBox.appendChild(el("h3", "", "Evidence correlations"));
+          const ul = el("ul", "bullet-list");
+          for (const line of corr) ul.appendChild(el("li", "", line));
+          cBox.appendChild(ul);
           diagCard.appendChild(cBox);
         }
         const extraChecks = (diag.enrichment && diag.enrichment.additional_checks) || [];
         if (extraChecks.length) {
           const kBox = el("div", "action-card");
-          kBox.appendChild(el("strong", "", "Additional checks"));
-          for (const line of extraChecks) {
-            kBox.appendChild(el("div", "muted", "• " + line));
-          }
+          kBox.appendChild(el("h3", "", "Additional checks"));
+          const ul = el("ul", "bullet-list");
+          for (const line of extraChecks) ul.appendChild(el("li", "", line));
+          kBox.appendChild(ul);
           diagCard.appendChild(kBox);
         }
         const expMap = new Map(
@@ -1026,6 +1474,16 @@ __NAV_LINKS__
           if (expMap.get(h.hypothesis_id)) {
             item.appendChild(el("div", "ai-box", "Ollama: " + expMap.get(h.hypothesis_id)));
           }
+          if (h.evidence && h.evidence.length) {
+            const det = el("details");
+            det.appendChild(el("summary", "", "Evidence (" + h.evidence.length + ")"));
+            const ul = el("ul", "bullet-list");
+            for (const ev of h.evidence) {
+              ul.appendChild(el("li", "", "[" + ev.source + "] " + ev.description));
+            }
+            det.appendChild(ul);
+            item.appendChild(det);
+          }
           diagCard.appendChild(item);
         }
       }
@@ -1035,7 +1493,7 @@ __NAV_LINKS__
       const rHead = el("div", "section-head");
       const runbooks = run ? run.runbooks : [];
       rHead.appendChild(el("h2", "", "Runbook Details"));
-      rHead.appendChild(el("span", "badge", String(runbooks.length)));
+      rHead.appendChild(el("span", "badge no-dot", String(runbooks.length)));
       rbCard.appendChild(rHead);
       if (!runbooks.length) {
         rbCard.appendChild(el("div", "muted", "No runbooks generated."));
@@ -1047,11 +1505,13 @@ __NAV_LINKS__
           top.appendChild(el("strong", "", rb.hypothesis.code + " — " + rbTargets));
           top.appendChild(el("span", "badge " + badgeTone(rb.status), labelFor(rb.status)));
           item.appendChild(top);
+          const ul = el("ul", "bullet-list");
           for (const st of rb.steps) {
-            item.appendChild(
-              el("div", "muted", "• [" + st.step_type + "] " + st.title + " — " + st.description)
+            ul.appendChild(
+              el("li", "", "[" + st.step_type + "] " + st.title + " — " + st.description)
             );
           }
+          item.appendChild(ul);
           rbCard.appendChild(item);
         }
       }
@@ -1062,17 +1522,24 @@ __NAV_LINKS__
       const card = el("section", "card");
       const head = el("div", "section-head");
       head.appendChild(el("h2", "", "Persisted Runs"));
-      head.appendChild(el("span", "badge", String(cachedRuns.length)));
+      head.appendChild(el("span", "badge no-dot", String(cachedRuns.length)));
       card.appendChild(head);
 
       if (!cachedRuns.length) {
-        card.appendChild(el("div", "muted", "No runs recorded yet."));
+        card.appendChild(
+          buildEmptyState(
+            "No runs recorded yet",
+            "Trigger a scan from the top bar to persist your first pipeline run.",
+            "Run Dry-Run Scan",
+            () => triggerScan("dry_run")
+          )
+        );
       } else {
         const wrap = el("div", "table-wrap");
         const table = el("table");
         const thead = el("thead");
         const hr = el("tr");
-        for (const col of ["Timestamp", "Status", "Anomalies", "Runbooks", "Action"]) {
+        for (const col of ["When", "Status", "Anomalies", "Runbooks", "Open"]) {
           hr.appendChild(el("th", "", col));
         }
         thead.appendChild(hr);
@@ -1080,9 +1547,10 @@ __NAV_LINKS__
         const tbody = el("tbody");
         for (const r of cachedRuns) {
           const tr = el("tr");
-          const d = new Date(r.started_at);
-          const dateText = Number.isNaN(d.getTime()) ? r.started_at : d.toLocaleString();
-          tr.appendChild(el("td", "", dateText));
+          const tdTime = el("td");
+          tdTime.title = formatTime(r.started_at);
+          tdTime.textContent = relativeTime(r.started_at) + " · " + formatTime(r.started_at);
+          tr.appendChild(tdTime);
           const tdSt = el("td");
           tdSt.appendChild(el("span", "badge " + badgeTone(r.status), labelFor(r.status)));
           tr.appendChild(tdSt);
@@ -1090,9 +1558,17 @@ __NAV_LINKS__
           tr.appendChild(el("td", "", rAnom));
           tr.appendChild(el("td", "", String(r.runbooks.length)));
           const tdAct = el("td");
-          const link = el("a", "btn-link", "View");
-          link.href = "/?run_id=" + r.run_id;
-          tdAct.appendChild(link);
+          const grp = el("div", "link-group");
+          for (const [label, path] of [
+            ["Overview", "/"],
+            ["Approvals", "/approvals"],
+            ["Diagnostics", "/diagnostics"]
+          ]) {
+            const link = el("a", "btn-link btn-sm", label);
+            link.href = path + "?run_id=" + encodeURIComponent(r.run_id);
+            grp.appendChild(link);
+          }
+          tdAct.appendChild(grp);
           tr.appendChild(tdAct);
           tbody.appendChild(tr);
         }
@@ -1107,9 +1583,13 @@ __NAV_LINKS__
       document.getElementById("page-title").textContent =
         PAGE_TITLES[ACTIVE_PAGE] || "SentinelIOps Console";
       if (lastHealth) renderSidebarMonitor(lastHealth);
+      const run = getCurrentRun();
+      syncNavLinks(run);
+      updateRunPill(run);
+      updateNavPendingCount(extractActionItems(run).filter((x) => x.canDecide).length);
+
       const root = document.getElementById("page-root");
       root.replaceChildren();
-      const run = getCurrentRun();
 
       if (ACTIVE_PAGE === "approvals") renderApprovalsPage(root, run);
       else if (ACTIVE_PAGE === "diagnostics") renderDiagnosticsPage(root, run);
@@ -1125,6 +1605,7 @@ __NAV_LINKS__
         ]);
         lastHealth = health;
         cachedRuns = runs;
+        document.getElementById("last-updated").textContent = new Date().toLocaleTimeString();
         renderPageContent();
       } catch (err) {
         showBanner("Refresh failed: " + err.message, "err");
