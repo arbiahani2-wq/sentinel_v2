@@ -5,7 +5,7 @@
 ## 1. Prerequisites on WSL / Linux
 
 - Python 3.12+ with optional Docker dependency installed: `python -m pip install -e ".[dev,docker]"`
-- OpenTelemetry Demo running with the SentinelIOps overlay (`./scripts/otel_stack.sh dev` for the lightweight 7-container subset, or `./scripts/otel_stack.sh demo` for all 22 containers)
+- OpenTelemetry Demo running with the SentinelIOps overlay (`./scripts/otel_stack.sh dev` for the lightweight 6-container subset, or `./scripts/otel_stack.sh demo` for all 22 containers)
 - Optional local Ollama instance reachable at `OLLAMA_BASE_URL` when `OLLAMA_ENABLED=true`
 
 ## 2. Environment Configuration (`.env`)
@@ -16,10 +16,13 @@ Copy `.env.example` to `.env` and set explicit safety allowlists before enabling
 - `DATABASE_PATH=sentinelops.db`
 - `MONITOR_ENABLED=false` (can be toggled live from the UI or `/api/v1/monitor/start`)
 - `MONITOR_INTERVAL_SECONDS=60`
+- `MONITORED_CONTAINERS=["prometheus","otel-collector","frontend","checkout","cart","valkey-cart"]` (optional allowlist for `DockerHealthCollector`)
 - `ALLOWED_REMEDIATION_CONTAINERS=["checkout"]` (fail-closed: empty list disables all container restarts)
 - `AUTHORIZED_APPROVERS=["operator@sentinelops"]` (fail-closed: empty list rejects all approval identities)
 - `DOCKER_RESTART_TIMEOUT_SECONDS=10`
-- `OLLAMA_ENABLED=false` (set `true` to enable bounded runbook enrichment)
+- `OLLAMA_ENABLED=false` (master toggle for optional local LLM enrichment)
+- `OLLAMA_RUNBOOK_ENABLED=true` (Agent 3 runbook step explanations when `OLLAMA_ENABLED=true`)
+- `OLLAMA_DIAGNOSTIC_ENABLED=false` (Agent 2 RCA using metrics, health, and bounded Docker state/logs)
 
 ## 3. CLI Validation Sequence
 
@@ -49,7 +52,7 @@ uvicorn sentinelops.api.app:create_default_app --factory --host 0.0.0.0 --port 8
 
 Available endpoints:
 
-- `GET /` — Supervision and human-approval web console
+- `GET /`, `/approvals`, `/diagnostics`, `/history` — Multi-page English supervision and human-approval web console
 - `GET /health` — API, monitor loop, and infrastructure health status
 - `POST /api/v1/monitor/start` / `POST /api/v1/monitor/stop` — Start or stop periodic monitoring
 - `POST /api/v1/pipeline/run` — Trigger a `dry_run` or `live` scan and persist the report

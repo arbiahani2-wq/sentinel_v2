@@ -116,6 +116,10 @@ sentinelops-ai/
 │   ├── phase-1-observability-health-monitoring.md
 │   ├── phase-2-anomaly-detection.md
 │   ├── phase-2-diagnostician.md
+│   ├── phase-3-runbook-generation-llm.md
+│   ├── phase-4-orchestration-persistence-monitoring.md
+│   ├── phase-5-execution-safety-docker-remediation.md
+│   ├── phase-6-api-operator-console.md
 │   └── phase-7-validation-deployment.md
 ├── monitoring/
 │   ├── grafana/provisioning/datasources/prometheus.yaml
@@ -155,6 +159,10 @@ The project uses one main Markdown document per phase:
 - [Phase 1 — Observability & Health Monitoring](docs/phase-1-observability-health-monitoring.md)
 - [Phase 2 — Anomaly Detection](docs/phase-2-anomaly-detection.md)
 - [Phase 2 — Diagnostician Agent](docs/phase-2-diagnostician.md)
+- [Phase 3 — Runbook Generation & Optional LLM Enrichment](docs/phase-3-runbook-generation-llm.md)
+- [Phase 4 — Orchestration, SQLite Persistence & Periodic Monitoring](docs/phase-4-orchestration-persistence-monitoring.md)
+- [Phase 5 — Execution Safety, Human Approval & Docker Remediation](docs/phase-5-execution-safety-docker-remediation.md)
+- [Phase 6 — FastAPI Backend & Multi-Page Operator Console](docs/phase-6-api-operator-console.md)
 - [Phase 7 — Validation & Deployment Guide](docs/phase-7-validation-deployment.md)
 
 Each phase document explains its objectives, architecture, implementation, configuration, algorithms, tests, observed behavior and limitations.
