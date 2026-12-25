@@ -36,12 +36,12 @@ A conventional Python orchestrator coordinates the workflow. It is not a fifth a
 | Phase 1 | Observability, metrics collection and health monitoring | Implemented and tested |
 | Phase 2 | Threshold, Z-Score, EWMA and Isolation Forest detection | Implemented and tested |
 | Phase 3 | Four agents (`AnomalyDetector`, `Diagnostician`, `RunbookGenerator`, `ExecutorControl`), `DockerEvidenceCollector` for Agent 2 RCA, and per-agent Ollama enrichment (`OLLAMA_DIAGNOSTIC_ENABLED`, `OLLAMA_RUNBOOK_ENABLED`) | Implemented and tested |
-| Phase 4 | Python orchestration (`SentinelOpsOrchestrator`), SQLite persistence (`SQLiteStore`), and periodic monitoring (`MonitoringRunner`) | Implemented and tested |
+| Phase 4 | Python orchestration (`SentinelOpsOrchestrator`), optional LangGraph workflow (`LangGraphOrchestrator`), SQLite persistence (`SQLiteStore`), and periodic monitoring (`MonitoringRunner`) | Implemented and tested |
 | Phase 5 | Safety controls (`ActionRegistry`, `ApprovalGate`, `ExecutionEngine`, `PostExecutionVerifier`) and allowlisted Docker executors (`restart`, `start`, `stop`, `pause`, `unpause`, `scale_resources`) | Implemented and tested |
-| Phase 6 | FastAPI backend (`src/sentinelops/api/`) and multi-page English operator console (`/`, `/approvals`, `/diagnostics`, `/history`) | Implemented and tested |
+| Phase 6 | FastAPI backend (`src/sentinelops/api/`), metric history endpoint (`GET /api/v1/metrics/history`), and multi-page English operator console (`/`, `/approvals` Incidents view, `/diagnostics`, `/history`) | Implemented and tested |
 | Phase 7 | End-to-end validation, deployment and final demonstration | Dry-run validated (WSL + Ollama) |
 
-**Validation:** Verified with `ruff check src tests scripts/validate_pipeline.py`, `ruff format --check src tests scripts/validate_pipeline.py`, and `pytest -q` (499 passing tests).
+**Validation:** Last recorded run before PR #1 (`4bb28ca`, `233467a`): `ruff check src tests scripts/validate_pipeline.py`, `ruff format --check src tests scripts/validate_pipeline.py`, and `pytest -q` (499 passing tests). Re-run after installing the updated extras in WSL to refresh the count.
 
 ## Architecture overview
 
@@ -133,9 +133,9 @@ sentinelops-ai/
 │   └── validate_pipeline.py
 ├── src/sentinelops/
 │   ├── agents/                 # AnomalyDetector, Diagnostician, RunbookGenerator, ExecutorControl, factory
-│   ├── api/                    # FastAPI app, schemas, and multi-page English operator console
+│   ├── api/                    # FastAPI app, schemas, ui.py renderer, static/ (console.html, console.css, console.js)
 │   ├── collectors/             # Prometheus client, metrics and history collectors
-│   ├── core/                   # Settings, detection rules loader, SentinelOpsOrchestrator, SQLiteStore, MonitoringRunner
+│   ├── core/                   # Settings, detection rules loader, SentinelOpsOrchestrator, LangGraphOrchestrator, SQLiteStore, MonitoringRunner
 │   ├── diagnostics/            # Correlator, analyzer, confidence evaluator, DockerEvidenceCollector
 │   ├── health/                 # Docker and Prometheus health engine
 │   ├── llm/                    # Ollama client, prompts, retry, schemas, DiagnosticEnricher, RunbookEnricher
@@ -160,7 +160,7 @@ The project uses one main Markdown document per phase:
 - [Phase 2 — Anomaly Detection](docs/phase-2-anomaly-detection.md)
 - [Phase 2 — Diagnostician Agent](docs/phase-2-diagnostician.md)
 - [Phase 3 — Runbook Generation & Optional LLM Enrichment](docs/phase-3-runbook-generation-llm.md)
-- [Phase 4 — Orchestration, SQLite Persistence & Periodic Monitoring](docs/phase-4-orchestration-persistence-monitoring.md)
+- [Phase 4 — Orchestration, Optional LangGraph Workflow, SQLite Persistence & Periodic Monitoring](docs/phase-4-orchestration-persistence-monitoring.md)
 - [Phase 5 — Execution Safety, Human Approval & Docker Remediation](docs/phase-5-execution-safety-docker-remediation.md)
 - [Phase 6 — FastAPI Backend & Multi-Page Operator Console](docs/phase-6-api-operator-console.md)
 - [Phase 7 — Validation & Deployment Guide](docs/phase-7-validation-deployment.md)
@@ -193,6 +193,9 @@ Install optional integrations as needed (`scikit-learn` is included in the base 
 ```bash
 # Docker Engine integration
 python -m pip install -e ".[docker]"
+
+# Optional LangGraph workflow engine (ORCHESTRATOR_ENGINE=langgraph)
+python -m pip install -e ".[langgraph]"
 ```
 
 The `.env.example` file documents the application settings. Copy it to `.env` and adjust values for the local environment. Do not commit real secrets or machine-specific credentials.
@@ -245,11 +248,20 @@ uvicorn sentinelops.api.app:create_default_app --factory --host 0.0.0.0 --port 8
 Operator console routes:
 
 - `http://localhost:8000/` — Overview (pipeline stepper, KPIs, sorted infrastructure health)
-- `http://localhost:8000/approvals` — Approvals (container-grouped queue, approve/reject, rollback toggle)
+- `http://localhost:8000/approvals` — Incidents (incident list and detail view, approve/reject, retry failed actions, CPU/memory charts from `GET /api/v1/metrics/history`, light/dark themes, mobile layout)
 - `http://localhost:8000/diagnostics` — Diagnostics & Runbooks (anomalies, RCA, evidence correlations, additional checks)
 - `http://localhost:8000/history` — Run History (persisted SQLite runs)
 
 Configure `ALLOWED_REMEDIATION_CONTAINERS`, `MONITORED_CONTAINERS`, and `AUTHORIZED_APPROVERS` in `.env` before approving `LIVE` container actions (fail-closed by default).
+
+### Orchestrator engine configuration
+
+The classic Python orchestrator is the default. To run the four agents as a LangGraph state graph (which re-observes once when a diagnosis is weak, keeping the first findings unless the second look explains more):
+
+```env
+ORCHESTRATOR_ENGINE=classic       # classic or langgraph (requires pip install -e ".[langgraph]")
+REOBSERVE_DELAY_SECONDS=15
+```
 
 ### Ollama LLM configuration
 

@@ -4,7 +4,7 @@
 
 ## 1. Prerequisites on WSL / Linux
 
-- Python 3.12+ with optional Docker dependency installed: `python -m pip install -e ".[dev,docker]"`
+- Python 3.12+ with optional Docker dependency installed: `python -m pip install -e ".[dev,docker]"` (add `langgraph` to use `ORCHESTRATOR_ENGINE=langgraph`: `python -m pip install -e ".[dev,docker,langgraph]"`)
 - OpenTelemetry Demo running with the SentinelIOps overlay (`./scripts/otel_stack.sh dev` for the lightweight 6-container subset, or `./scripts/otel_stack.sh demo` for all 22 containers)
 - Optional local Ollama instance reachable at `OLLAMA_BASE_URL` when `OLLAMA_ENABLED=true`
 
@@ -16,6 +16,8 @@ Copy `.env.example` to `.env` and set explicit safety allowlists before enabling
 - `DATABASE_PATH=sentinelops.db`
 - `MONITOR_ENABLED=false` (can be toggled live from the UI or `/api/v1/monitor/start`)
 - `MONITOR_INTERVAL_SECONDS=60`
+- `ORCHESTRATOR_ENGINE=classic` (`classic` or `langgraph`; `langgraph` requires `pip install -e ".[langgraph]"`)
+- `REOBSERVE_DELAY_SECONDS=15` (wait time before the second observation in `langgraph` mode when a diagnosis is weak)
 - `MONITORED_CONTAINERS=["prometheus","otel-collector","frontend","checkout","cart","valkey-cart"]` (optional allowlist for `DockerHealthCollector`)
 - `ALLOWED_REMEDIATION_CONTAINERS=["checkout"]` (fail-closed: empty list disables all container restarts)
 - `AUTHORIZED_APPROVERS=["operator@sentinelops"]` (fail-closed: empty list rejects all approval identities)
@@ -52,8 +54,9 @@ uvicorn sentinelops.api.app:create_default_app --factory --host 0.0.0.0 --port 8
 
 Available endpoints:
 
-- `GET /`, `/approvals`, `/diagnostics`, `/history` — Multi-page English supervision and human-approval web console
+- `GET /`, `/approvals`, `/diagnostics`, `/history` — Multi-page English supervision and incident/approval web console (`/approvals` is labeled **Incidents**)
 - `GET /health` — API, monitor loop, and infrastructure health status
+- `GET /api/v1/metrics/history` — Recent container metric series and active detection thresholds for the console charts
 - `POST /api/v1/monitor/start` / `POST /api/v1/monitor/stop` — Start or stop periodic monitoring
 - `POST /api/v1/pipeline/run` — Trigger a `dry_run` or `live` scan and persist the report
 - `GET /api/v1/pipelines` / `GET /api/v1/pipelines/{run_id}` — Query persisted pipeline runs
@@ -63,7 +66,7 @@ Available endpoints:
 ## 5. Controlled Chaos Demo & Calibration
 
 1. Induce controlled stress or stop an allowlisted non-critical container (for example `checkout`) in the OpenTelemetry Demo stack.
-2. Trigger **Scan LIVE** from the console (`POST /api/v1/pipeline/run` with `{"mode": "live"}`).
+2. Trigger **Live scan** from the console (`POST /api/v1/pipeline/run` with `{"mode": "live"}`).
 3. Confirm the remediation step stops at `awaiting_approval` and no Docker restart has occurred yet.
 4. Enter an identity listed in `AUTHORIZED_APPROVERS` and click **Approve & Execute LIVE**.
 5. Verify the container restarts cleanly, `PostExecutionVerifier` reports `verified`, and re-submitting the same decision returns HTTP `409`.

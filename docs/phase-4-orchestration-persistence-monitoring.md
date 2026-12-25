@@ -2,7 +2,7 @@
 
 **Project:** SentinelIOps — Intelligent Observability and Supervised AIOps Remediation Platform  
 **Status:** Implemented and tested  
-**Scope:** End-to-end Python pipeline coordination (`SentinelOpsOrchestrator`), SQLite persistence (`SQLiteStore`), and periodic non-overlapping background monitoring (`MonitoringRunner`).
+**Scope:** End-to-end Python pipeline coordination (`SentinelOpsOrchestrator`), optional LangGraph state graph (`LangGraphOrchestrator`), SQLite persistence (`SQLiteStore`), and periodic non-overlapping background monitoring (`MonitoringRunner`).
 
 ---
 
@@ -33,6 +33,28 @@ flowchart LR
 ### 2.2 Pipeline Status Resolution
 
 `_resolve_pipeline_status` derives the overall `PipelineReport.status` (`success`, `degraded`, `partial`, or `failed`) from the statuses of the four stages, handling both degraded telemetry and pending/rejected human approvals cleanly.
+
+### 2.3 Optional LangGraph Engine (`LangGraphOrchestrator`)
+
+**File:** `src/sentinelops/core/langgraph_orchestrator.py`
+
+When `ORCHESTRATOR_ENGINE=langgraph` is set (requires the optional `langgraph>=1.3,<2` extra via `pip install -e ".[langgraph]"`), `create_sentinelops_orchestrator` and `create_docker_remediation_orchestrator` lazily import and instantiate `LangGraphOrchestrator` (subclass of `SentinelOpsOrchestrator`). Default remains `classic`.
+
+```mermaid
+flowchart LR
+    START --> detect
+    START -->|resume=True| execute
+    detect --> diagnose
+    diagnose -->|weak & observations < 2| wait
+    wait --> detect
+    diagnose --> plan
+    plan --> execute
+    execute --> END
+```
+
+- **Weak-diagnosis re-observation:** `is_weak_diagnosis` returns `True` when `diagnostic_status == "inconclusive"` or when hypotheses exist and all have `confidence == "low"`. In that case, the graph waits `REOBSERVE_DELAY_SECONDS` (default `15.0`) and runs `detect` → `diagnose` a second time (`max_observations=2`).
+- **Preserving first findings:** A second observation replaces the first only when `diagnostic_status == "findings"` and the diagnosis is no longer weak; a failed second look never erases the initial findings.
+- **Unchanged human approval:** `resume_execution(...)` re-enters the compiled graph directly at the `execute` node (`resume=True`), keeping the same `execution_id` and approval flow.
 
 ## 3. SQLite Persistence (`SQLiteStore`)
 
