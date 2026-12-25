@@ -31,6 +31,8 @@ class CollectedMetricHistory(dict[HistoryKey, list[float]]):
     ) -> None:
         super().__init__(values or {})
         self.quality = dict(quality or {})
+        # Sample times matching each series, filled by the Prometheus collector for charts.
+        self.timestamps: dict[HistoryKey, list[float]] = {}
 
 
 class PrometheusRangeQueryClient(Protocol):
@@ -98,6 +100,7 @@ class PrometheusHistoryCollector:
             )
 
             history: dict[HistoryKey, list[float]] = {}
+            timestamps: dict[HistoryKey, list[float]] = {}
             quality: dict[HistoryKey, MetricSeriesQuality] = {}
 
             self._extract_series(
@@ -107,6 +110,7 @@ class PrometheusHistoryCollector:
                 "cpu_utilization_percent",
                 end,
                 expected_samples,
+                timestamps,
             )
             self._extract_series(
                 memory_data,
@@ -115,9 +119,12 @@ class PrometheusHistoryCollector:
                 "memory_utilization_ratio",
                 end,
                 expected_samples,
+                timestamps,
             )
 
-            return CollectedMetricHistory(history, quality)
+            collected = CollectedMetricHistory(history, quality)
+            collected.timestamps = timestamps
+            return collected
 
         except Exception as exc:
             raise PrometheusHistoryCollectorError(
@@ -132,6 +139,7 @@ class PrometheusHistoryCollector:
         metric_name: str,
         query_end_timestamp: float,
         expected_samples: int,
+        timestamps: dict[HistoryKey, list[float]] | None = None,
     ) -> None:
         result = data.get("result")
 
@@ -197,6 +205,8 @@ class PrometheusHistoryCollector:
                 last_timestamp = timestamped_values[-1][0]
 
                 history[key] = values
+                if timestamps is not None:
+                    timestamps[key] = [timestamp for timestamp, _ in timestamped_values]
 
                 quality[key] = MetricSeriesQuality(
                     sample_count=sample_count,

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>SentinelIOps Console</title>
+  <script>
+    document.documentElement.dataset.theme =
+      localStorage.getItem("sentinelops_theme") ||
+      (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  </script>
+  <style>
+__CSS__
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="layout">
+    <aside class="sidebar">
+      <a class="brand" href="/">
+        <span class="brand-icon" aria-hidden="true">SI</span>
+        <span>
+          <span class="brand-name">SentinelIOps</span><br />
+          <span class="brand-sub">Supervised AIOps</span>
+        </span>
+      </a>
+      <nav class="nav" aria-label="Primary navigation">
+__NAV_LINKS__
+      </nav>
+      <div class="side-footer">
+        <div class="monitor">
+          <div class="row">
+            <strong class="monitor-title">Monitoring</strong>
+            <span id="monitor-badge" class="badge">…</span>
+          </div>
+          <button type="button" id="monitor-btn" class="btn small" disabled>Start monitoring</button>
+        </div>
+        <button type="button" id="theme-btn" class="btn quiet small">Dark theme</button>
+        <div class="side-meta muted small-text">Updated <span id="last-updated">—</span></div>
+      </div>
+    </aside>
+
+    <div>
+      <header class="topbar">
+        <div class="topbar-title">
+          <h1 id="page-title">SentinelIOps Console</h1>
+          <span id="run-context" class="muted small-text"></span>
+        </div>
+        <div class="actions">
+          <button type="button" id="btn-live" class="btn"
+            title="Prepares actions in live mode. Nothing runs without your approval.">Live scan</button>
+          <button type="button" id="btn-dry" class="btn primary">Run scan</button>
+        </div>
+      </header>
+      <main id="main" class="content">
+        <div id="notices"></div>
+        <div id="page-root">
+          <section class="card"><p class="muted">Loading…</p></section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <dialog id="decision-dialog" aria-labelledby="decision-title">
+    <form id="decision-form" novalidate>
+      <h2 id="decision-title"></h2>
+      <dl id="decision-summary" class="facts"></dl>
+      <p id="decision-warning" class="notice warn"></p>
+      <label>Operator ID
+        <input type="text" id="decision-operator" autocomplete="username"
+          placeholder="Your authorized ID" />
+      </label>
+      <label>Reason (optional)
+        <textarea id="decision-reason" rows="2" maxlength="1000"></textarea>
+      </label>
+      <p id="decision-error" class="notice err" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" id="decision-cancel" class="btn">Cancel</button>
+        <button type="submit" id="decision-confirm" class="btn primary">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+const ACTIVE_PAGE = "__ACTIVE_PAGE__";
+__JS__
+  </script>
+</body>
+</html>

@@ -183,8 +183,10 @@ class MetricsCollector:
             except (TypeError, ValueError) as exc:
                 raise MetricsCollectorError(f"Invalid numeric value for '{key}'.") from exc
 
+            # Prometheus returns NaN or Inf for some series, such as a latency quantile
+            # without traffic. Leave that value missing and keep the others.
             if not math.isfinite(value):
-                raise MetricsCollectorError(f"Non-finite metric value received for '{key}'.")
+                continue
 
             values[key] = value
 
