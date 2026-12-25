@@ -56,7 +56,7 @@ def render_page(active_page: PageName = "overview") -> str:
     nav_links = "\n".join(
         f'        <a class="nav-link{" active" if key == active_page else ""}" '
         f'data-nav="{key}" href="{href}"'
-        f"{' aria-current=\"page\"' if key == active_page else ''}>"
+        f"{' aria-current="page"' if key == active_page else ''}>"
         f"{_NAV_ICONS[key]}<span>{label}</span>"
         f"{pending_badge if key == 'approvals' else ''}"
         f"</a>"

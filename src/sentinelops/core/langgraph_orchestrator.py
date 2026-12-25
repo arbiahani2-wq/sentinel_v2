@@ -110,9 +110,7 @@ class LangGraphOrchestrator(SentinelOpsOrchestrator):
             if "diagnostic_report" in state:
                 return {"observations": self._max_observations}
             return {
-                "failure": self._fail(
-                    state, PipelineStage.DIAGNOSIS, exc, anomaly_report=anomalies
-                )
+                "failure": self._fail(state, PipelineStage.DIAGNOSIS, exc, anomaly_report=anomalies)
             }
         # A later observation replaces the first only when it explains more. A spike
         # that has disappeared in between stays visible to the operator.

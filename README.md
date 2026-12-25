@@ -41,7 +41,7 @@ A conventional Python orchestrator coordinates the workflow. It is not a fifth a
 | Phase 6 | FastAPI backend (`src/sentinelops/api/`), metric history endpoint (`GET /api/v1/metrics/history`), and multi-page English operator console (`/`, `/approvals` Incidents view, `/diagnostics`, `/history`) | Implemented and tested |
 | Phase 7 | End-to-end validation, deployment and final demonstration | Dry-run validated (WSL + Ollama) |
 
-**Validation:** Last recorded run before PR #1 (`4bb28ca`, `233467a`): `ruff check src tests scripts/validate_pipeline.py`, `ruff format --check src tests scripts/validate_pipeline.py`, and `pytest -q` (499 passing tests). Re-run after installing the updated extras in WSL to refresh the count.
+**Validation:** Verified with `ruff check src tests scripts/validate_pipeline.py`, `ruff format --check src tests scripts/validate_pipeline.py`, and `pytest -q` (`517 passed` with `langgraph 1.3.6`; `509 passed, 2 skipped` without `langgraph`).
 
 ## Architecture overview
 
