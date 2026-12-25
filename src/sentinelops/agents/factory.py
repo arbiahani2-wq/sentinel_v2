@@ -190,6 +190,8 @@ def create_sentinelops_orchestrator(
     executors: Mapping[str, ActionExecutor] | None = None,
     approval_gate: ApprovalGate | None = None,
     verification_health_provider: HealthProvider | None = None,
+    engine: str = "classic",
+    reobserve_delay_seconds: float = 15.0,
 ) -> SentinelOpsOrchestrator:
     """Build the complete SentinelOps deterministic pipeline."""
 
@@ -235,12 +237,22 @@ def create_sentinelops_orchestrator(
         action_registry=shared_action_registry,
     )
 
-    return SentinelOpsOrchestrator(
-        anomaly_detector=anomaly_detector,
-        diagnostician=diagnostician,
-        runbook_generator=runbook_generator,
-        executor_control_agent=executor_control_agent,
-    )
+    agents = {
+        "anomaly_detector": anomaly_detector,
+        "diagnostician": diagnostician,
+        "runbook_generator": runbook_generator,
+        "executor_control_agent": executor_control_agent,
+    }
+
+    if engine == "classic":
+        return SentinelOpsOrchestrator(**agents)
+    if engine != "langgraph":
+        raise ValueError(f"Unknown orchestrator engine: {engine!r}.")
+
+    # Imported here so that LangGraph stays an optional dependency.
+    from sentinelops.core.langgraph_orchestrator import LangGraphOrchestrator
+
+    return LangGraphOrchestrator(**agents, reobserve_delay_seconds=reobserve_delay_seconds)
 
 
 class DockerRuntimeClient(
@@ -272,6 +284,8 @@ def create_docker_remediation_orchestrator(
     diagnostic_enricher: DiagnosticEnricherProtocol | None = None,
     enricher: RunbookEnricherProtocol | None = None,
     restart_timeout_seconds: int = 10,
+    engine: str = "classic",
+    reobserve_delay_seconds: float = 15.0,
 ) -> SentinelOpsOrchestrator:
     """Build an orchestrator wired with allowlisted Docker remediation and verification."""
 
@@ -315,4 +329,6 @@ def create_docker_remediation_orchestrator(
         executors=executors,
         approval_gate=approval_gate,
         verification_health_provider=health_engine,
+        engine=engine,
+        reobserve_delay_seconds=reobserve_delay_seconds,
     )

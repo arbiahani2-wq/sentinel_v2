@@ -103,7 +103,7 @@ class FakeDockerRuntime:
         self.containers = FakeDockerContainers(container)
 
 
-def build_test_app(tmp_path, history_provider=None):
+def build_test_app(tmp_path, history_provider=None, engine="classic"):
     db_path = tmp_path / "api.db"
     store = SQLiteStore(db_path)
     container = FakeDockerContainer("checkout")
@@ -135,6 +135,8 @@ def build_test_app(tmp_path, history_provider=None):
         allowed_containers=["checkout"],
         approval_gate=gate,
         history=history,
+        engine=engine,
+        reobserve_delay_seconds=0,
     )
     runner = MonitoringRunner(
         orchestrator,
@@ -549,5 +551,36 @@ async def test_api_metric_history(tmp_path, provider, expected_status):
                 "warning": 0.8,
                 "critical": 0.95,
             }
+    finally:
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_api_approval_flow_with_langgraph_engine(tmp_path):
+    pytest.importorskip("langgraph")
+    app, store, container = build_test_app(tmp_path, engine="langgraph")
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            run = (await client.post("/api/v1/pipeline/run?mode=live")).json()
+            assert run["failed_stage"] is None
+            assert container.restart_calls == []  # nothing runs before approval
+
+            memory = next(
+                rb for rb in run["runbooks"] if rb["hypothesis"]["code"] == "MEMORY_PRESSURE"
+            )
+            decision = await client.post(
+                f"/api/v1/runbooks/{memory['runbook_id']}/decision",
+                json={
+                    "step_id": "memory_004",
+                    "outcome": "approved",
+                    "decided_by": "oncall@sentinelops",
+                },
+            )
+
+            assert decision.status_code == 200
+            assert len(container.restart_calls) == 1
     finally:
         store.close()

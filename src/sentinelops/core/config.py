@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,6 +16,10 @@ class Settings(BaseSettings):
     database_path: str = "sentinelops.db"
     monitor_enabled: bool = False
     monitor_interval_seconds: float = Field(default=60.0, gt=0)
+
+    # Workflow engine. "langgraph" needs the optional langgraph dependency.
+    orchestrator_engine: Literal["classic", "langgraph"] = "classic"
+    reobserve_delay_seconds: float = Field(default=15.0, ge=0)
 
     # Remediation and health monitoring allowlists.
     monitored_containers: list[str] = Field(default_factory=list)

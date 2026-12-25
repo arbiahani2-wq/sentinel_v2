@@ -551,6 +551,8 @@ def create_default_app(settings: Settings | None = None) -> FastAPI:
             approval_gate=approval_gate,
             use_prometheus_history=True,
             restart_timeout_seconds=active_settings.docker_restart_timeout_seconds,
+            engine=active_settings.orchestrator_engine,
+            reobserve_delay_seconds=active_settings.reobserve_delay_seconds,
         )
     else:
         health_provider = HealthEngine(prometheus_client)
@@ -562,6 +564,8 @@ def create_default_app(settings: Settings | None = None) -> FastAPI:
             enable_executor_control=True,
             approval_gate=approval_gate,
             verification_health_provider=health_provider,
+            engine=active_settings.orchestrator_engine,
+            reobserve_delay_seconds=active_settings.reobserve_delay_seconds,
         )
 
     runner = MonitoringRunner(
