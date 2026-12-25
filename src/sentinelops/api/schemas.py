@@ -37,6 +37,13 @@ class MonitorStatusResponse(BaseModel):
     last_error: str | None = None
 
 
+class MetricHistoryResponse(BaseModel):
+    """Recent container samples as (unix time, value) pairs, with detection limits."""
+
+    containers: dict[str, dict[str, list[tuple[float, float]]]]
+    thresholds: dict[str, dict[str, float]]
+
+
 class ApiHealthResponse(BaseModel):
     """Overall API and monitoring health response."""
 

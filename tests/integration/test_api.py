@@ -1,4 +1,6 @@
+import asyncio
 import sys
+import time
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -7,6 +9,8 @@ import pytest
 
 from sentinelops.agents.factory import create_docker_remediation_orchestrator
 from sentinelops.api import SetApproverAuthorizer, create_app, create_default_app
+from sentinelops.api.ui import render_page
+from sentinelops.collectors.history import PrometheusHistoryCollector
 from sentinelops.core.config import Settings
 from sentinelops.core.monitor import MonitoringRunner
 from sentinelops.core.storage import SQLiteStore
@@ -99,7 +103,7 @@ class FakeDockerRuntime:
         self.containers = FakeDockerContainers(container)
 
 
-def build_test_app(tmp_path):
+def build_test_app(tmp_path, history_provider=None, engine="classic"):
     db_path = tmp_path / "api.db"
     store = SQLiteStore(db_path)
     container = FakeDockerContainer("checkout")
@@ -131,6 +135,8 @@ def build_test_app(tmp_path):
         allowed_containers=["checkout"],
         approval_gate=gate,
         history=history,
+        engine=engine,
+        reobserve_delay_seconds=0,
     )
     runner = MonitoringRunner(
         orchestrator,
@@ -147,6 +153,7 @@ def build_test_app(tmp_path):
         store=store,
         runner=runner,
         health_provider=health_engine,
+        history_provider=history_provider,
         owns_store=True,
     )
     return app, store, container
@@ -446,5 +453,134 @@ async def test_api_monitor_controls_return_409_when_unconfigured(tmp_path):
         ) as client:
             assert (await client.post("/api/v1/monitor/start")).status_code == 409
             assert (await client.post("/api/v1/monitor/stop")).status_code == 409
+    finally:
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_api_simultaneous_approvals_execute_the_action_once(tmp_path):
+    app, store, container = build_test_app(tmp_path)
+    restart = container.restart
+
+    def slow_restart(timeout: int = 10) -> None:
+        time.sleep(0.2)
+        restart(timeout)
+
+    container.restart = slow_restart
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            run_resp = await client.post("/api/v1/pipeline/run")
+            memory_rb = next(
+                rb
+                for rb in run_resp.json()["runbooks"]
+                if rb["hypothesis"]["code"] == "MEMORY_PRESSURE"
+            )
+            url = f"/api/v1/runbooks/{memory_rb['runbook_id']}/decision"
+            body = {
+                "step_id": "memory_004",
+                "outcome": "approved",
+                "decided_by": "oncall@sentinelops",
+            }
+
+            responses = await asyncio.gather(
+                client.post(url, json=body),
+                client.post(url, json=body),
+            )
+
+            assert sorted(r.status_code for r in responses) == [200, 409]
+            assert container.restart_calls == [10]
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("page", ["overview", "approvals", "diagnostics", "history"])
+def test_console_page_is_self_contained(page):
+    html = render_page(page)
+
+    for placeholder in ("__CSS__", "__JS__", "__NAV_LINKS__", "__ACTIVE_PAGE__"):
+        assert placeholder not in html
+    assert f'const ACTIVE_PAGE = "{page}";' in html
+    assert 'aria-current="page"' in html
+    assert "innerHTML" not in html
+
+
+class FakeRangePrometheus:
+    def __init__(self, fail: bool = False) -> None:
+        self.fail = fail
+
+    async def query_range(self, expression, start, end, step):
+        if self.fail:
+            raise ConnectionError("Prometheus unavailable")
+        return {
+            "result": [
+                {
+                    "metric": {"container_name": "checkout"},
+                    "values": [[1700000000, "0.5"], [1700000060, "NaN"], [1700000120, "0.9"]],
+                }
+            ]
+        }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("provider", "expected_status"),
+    [
+        (PrometheusHistoryCollector(FakeRangePrometheus()), 200),
+        (PrometheusHistoryCollector(FakeRangePrometheus(fail=True)), 503),
+        (None, 503),
+    ],
+)
+async def test_api_metric_history(tmp_path, provider, expected_status):
+    app, store, _ = build_test_app(tmp_path, history_provider=provider)
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            response = await client.get("/api/v1/metrics/history")
+
+        assert response.status_code == expected_status
+        if expected_status == 200:
+            payload = response.json()
+            points = payload["containers"]["checkout"]["memory_utilization_ratio"]
+            assert points == [[1700000000, 0.5], [1700000120, 0.9]]
+            assert payload["thresholds"]["memory_utilization_ratio"] == {
+                "warning": 0.8,
+                "critical": 0.95,
+            }
+    finally:
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_api_approval_flow_with_langgraph_engine(tmp_path):
+    pytest.importorskip("langgraph")
+    app, store, container = build_test_app(tmp_path, engine="langgraph")
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            run = (await client.post("/api/v1/pipeline/run?mode=live")).json()
+            assert run["failed_stage"] is None
+            assert container.restart_calls == []  # nothing runs before approval
+
+            memory = next(
+                rb for rb in run["runbooks"] if rb["hypothesis"]["code"] == "MEMORY_PRESSURE"
+            )
+            decision = await client.post(
+                f"/api/v1/runbooks/{memory['runbook_id']}/decision",
+                json={
+                    "step_id": "memory_004",
+                    "outcome": "approved",
+                    "decided_by": "oncall@sentinelops",
+                },
+            )
+
+            assert decision.status_code == 200
+            assert len(container.restart_calls) == 1
     finally:
         store.close()

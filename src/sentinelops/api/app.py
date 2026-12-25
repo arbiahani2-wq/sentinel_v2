@@ -15,13 +15,16 @@ from sentinelops.agents.factory import (
     create_docker_remediation_orchestrator,
     create_sentinelops_orchestrator,
 )
+from sentinelops.collectors.history import PrometheusHistoryCollector
 from sentinelops.collectors.prometheus import PrometheusClient
 from sentinelops.core.config import Settings, get_settings
 from sentinelops.core.monitor import MonitoringRunner
 from sentinelops.core.orchestrator import SentinelOpsOrchestrator
+from sentinelops.core.rules_loader import DetectionRulesLoader
 from sentinelops.core.storage import SQLiteStore
 from sentinelops.health.docker import DockerHealthCollector
 from sentinelops.health.engine import HealthEngine
+from sentinelops.models.anomaly import ResourceType
 from sentinelops.models.execution import (
     ApprovalDecision,
     ExecutionMode,
@@ -40,6 +43,7 @@ from sentinelops.remediation.runbook_catalog import RunbookCatalog
 from .schemas import (
     ApiHealthResponse,
     ApprovalDecisionRequest,
+    MetricHistoryResponse,
     MonitorStatusResponse,
     PipelineRunRequest,
 )
@@ -49,6 +53,19 @@ _EXECUTABLE_STEP_TYPES = {
     RunbookStepType.REMEDIATION,
     RunbookStepType.ROLLBACK,
 }
+
+
+def _container_thresholds() -> dict[str, dict[str, float]]:
+    """Return the warning and critical limits the detector applies to containers."""
+
+    return {
+        rule.metric_name: {
+            "warning": rule.warning_threshold,
+            "critical": rule.critical_threshold,
+        }
+        for rule in DetectionRulesLoader().load().threshold_rules
+        if rule.enabled and rule.resource_type == ResourceType.CONTAINER
+    }
 
 
 def _build_monitor_status(
@@ -81,6 +98,7 @@ def create_app(
     store: SQLiteStore,
     runner: MonitoringRunner | None = None,
     health_provider: HealthProvider | None = None,
+    history_provider: PrometheusHistoryCollector | None = None,
     start_monitor: bool = False,
     owns_store: bool = False,
     on_close: Callable[[], Awaitable[Any] | Any] | None = None,
@@ -139,6 +157,23 @@ def create_app(
             monitor=_build_monitor_status(runner),
             infrastructure=infra_snapshot,
         )
+
+    @app.get("/api/v1/metrics/history", response_model=MetricHistoryResponse)
+    async def metric_history() -> MetricHistoryResponse:
+        if history_provider is None:
+            raise HTTPException(status_code=503, detail="Metric history is not configured.")
+        try:
+            history = await history_provider.collect()
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="Metric history is unavailable.") from exc
+
+        containers: dict[str, dict[str, list[tuple[float, float]]]] = {}
+        for key, values in history.items():
+            _, name, metric = key
+            points = list(zip(history.timestamps.get(key, []), values, strict=False))
+            containers.setdefault(name, {})[metric] = points
+
+        return MetricHistoryResponse(containers=containers, thresholds=_container_thresholds())
 
     @app.post("/api/v1/monitor/start", response_model=MonitorStatusResponse)
     async def start_monitor_loop() -> MonitorStatusResponse:
@@ -208,11 +243,22 @@ def create_app(
             raise HTTPException(status_code=404, detail="Runbook not found.")
         return runbook
 
+    # Decisions read, execute and save the same stored pipeline, so they run one at a
+    # time. This covers a single server process, not several uvicorn workers.
+    decision_lock = asyncio.Lock()
+
     @app.post(
         "/api/v1/runbooks/{runbook_id}/decision",
         response_model=PipelineReport,
     )
     async def submit_decision(
+        runbook_id: UUID,
+        body: ApprovalDecisionRequest,
+    ) -> PipelineReport:
+        async with decision_lock:
+            return await apply_decision(runbook_id, body)
+
+    async def apply_decision(
         runbook_id: UUID,
         body: ApprovalDecisionRequest,
     ) -> PipelineReport:
@@ -505,6 +551,8 @@ def create_default_app(settings: Settings | None = None) -> FastAPI:
             approval_gate=approval_gate,
             use_prometheus_history=True,
             restart_timeout_seconds=active_settings.docker_restart_timeout_seconds,
+            engine=active_settings.orchestrator_engine,
+            reobserve_delay_seconds=active_settings.reobserve_delay_seconds,
         )
     else:
         health_provider = HealthEngine(prometheus_client)
@@ -516,6 +564,8 @@ def create_default_app(settings: Settings | None = None) -> FastAPI:
             enable_executor_control=True,
             approval_gate=approval_gate,
             verification_health_provider=health_provider,
+            engine=active_settings.orchestrator_engine,
+            reobserve_delay_seconds=active_settings.reobserve_delay_seconds,
         )
 
     runner = MonitoringRunner(
@@ -534,6 +584,7 @@ def create_default_app(settings: Settings | None = None) -> FastAPI:
         store=store,
         runner=runner,
         health_provider=health_provider,
+        history_provider=PrometheusHistoryCollector(prometheus_client),
         start_monitor=active_settings.monitor_enabled,
         owns_store=True,
         on_close=shutdown_resources,

@@ -185,15 +185,16 @@ def test_extract_vector_rejects_non_numeric_value() -> None:
         MetricsCollector._extract_vector(data, "container_name")
 
 
-def test_extract_vector_rejects_non_finite_value() -> None:
+@pytest.mark.parametrize("raw_value", ["NaN", "+Inf", "-Inf"])
+def test_extract_vector_skips_only_non_finite_series(raw_value: str) -> None:
     data = {
         "result": [
-            {"metric": {"container_name": "cart"}, "value": [1700000000, "NaN"]},
+            {"metric": {"service_name": "idle"}, "value": [1700000000, raw_value]},
+            {"metric": {"service_name": "cart"}, "value": [1700000000, "40"]},
         ],
     }
 
-    with pytest.raises(MetricsCollectorError, match="Non-finite"):
-        MetricsCollector._extract_vector(data, "container_name")
+    assert MetricsCollector._extract_vector(data, "service_name") == {"cart": 40.0}
 
 
 def test_extract_vector_rejects_invalid_series() -> None:
