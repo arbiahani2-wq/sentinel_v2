@@ -64,6 +64,8 @@ Configured in `src/sentinelops/core/config.py` (`Settings`) and wired in `src/se
 | `OLLAMA_DIAGNOSTIC_ENABLED` | `false` | Enables `DiagnosticEnricher` in Agent 2 when `OLLAMA_ENABLED=true` |
 | `OLLAMA_BASE_URL` | `http://172.25.160.1:11434` | Ollama endpoint (WSL2 host gateway default) |
 | `OLLAMA_MODEL` | `qwen3.5:2b` | Local model identifier |
+| `OLLAMA_TIMEOUT_SECONDS` | `90.0` | HTTP request timeout for Ollama calls |
+| `OLLAMA_NUM_PREDICT` | `1000` | Maximum generated tokens per Ollama call |
 
 ### 3.2 Agent 2 Evidence-Based RCA (`DiagnosticEnricher` + `DockerEvidenceCollector`)
 

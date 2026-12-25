@@ -32,7 +32,7 @@ When a runbook contains multiple actionable steps for the same or different cont
 |---|---|
 | `GET /`, `/approvals`, `/diagnostics`, `/history` | Multi-page HTML operator console |
 | `GET /health` | API, monitor loop state, and live infrastructure health snapshot |
-| `GET /api/v1/metrics/history` | Recent container `(unix_time, value)` metric series and active warning/critical thresholds (`MetricHistoryResponse`); skips NaN and infinite series |
+| `GET /api/v1/metrics/history` | Recent container `(unix_time, value)` metric series (via `PrometheusHistoryCollector.timestamps`) and active warning/critical thresholds (`MetricHistoryResponse`) |
 | `POST /api/v1/monitor/start`, `/stop` | Start or stop `MonitoringRunner` |
 | `POST /api/v1/pipeline/run` | Trigger `dry_run` or `live` pipeline scan and persist report |
 | `GET /api/v1/pipelines`, `/api/v1/pipelines/{run_id}` | List or fetch persisted `PipelineReport` runs |
