@@ -627,8 +627,8 @@ function overviewPage(run) {
         ? el("a", { class: "btn primary", href: linkTo("/approvals", urlRunId()) }, "Review actions")
         : null));
 
-  const kpi = (title, value, path) =>
-    el("a", { class: "card kpi", href: linkTo(path, urlRunId()) },
+  const kpi = (title, value, path, level) =>
+    el("a", { class: "card kpi " + level, href: linkTo(path, urlRunId()) },
       el("span", { class: "muted small-text" }, title), el("span", { class: "kpi-value" }, value));
 
   const stage = (name, status, text) =>
@@ -643,9 +643,10 @@ function overviewPage(run) {
   return [
     hero,
     el("div", { class: "kpis" },
-      kpi("Healthy", infra ? components.length - unwell.length + "/" + components.length : "–", "/"),
-      kpi("Anomalies", run ? String(anomalies) : "–", "/diagnostics"),
-      kpi("To decide", String(pending.length), "/approvals")),
+      kpi("Healthy", infra ? components.length - unwell.length + "/" + components.length : "–", "/",
+        !infra ? "" : unwell.length ? "warn" : "ok"),
+      kpi("Anomalies", run ? String(anomalies) : "–", "/diagnostics", !run ? "" : anomalies ? "warn" : "ok"),
+      kpi("To decide", String(pending.length), "/approvals", pending.length ? "warn" : "")),
     card("",
       el("h2", {}, "Latest pipeline"),
       el("ol", { class: "pipeline" },

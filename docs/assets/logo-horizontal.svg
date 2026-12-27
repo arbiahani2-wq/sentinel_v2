@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 64" role="img" aria-label="SentinelIOps">
+  <defs>
+    <linearGradient id="sentinel-shield" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b7bff"/>
+      <stop offset="1" stop-color="#3730c9"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sentinel-shield)" d="M32 3l24 9v19c0 14.500-9.600 25-24 30C17.600 56 8 45.500 8 31V12z"/>
+  <path fill="none" stroke="#fff" stroke-width="4.500" stroke-linecap="round" stroke-linejoin="round" d="M15 33h9l5-13 8 24 5-11h7"/>
+  <circle cx="49" cy="33" r="4" fill="#4ade9f"/>
+  <text x="72" y="34" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="30" font-weight="700" fill="#111827">Sentinel<tspan fill="#4f46e5">IOps</tspan></text>
+  <text x="73" y="54" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#5b6578">Supervised AIOps</text>
+</svg>

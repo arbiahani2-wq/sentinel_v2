@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from typing import Literal
+from urllib.parse import quote
 
 PageName = Literal["overview", "approvals", "diagnostics", "history"]
 
@@ -42,8 +43,12 @@ def _read_static(name: str) -> str:
     return (_STATIC_DIR / name).read_text(encoding="utf-8")
 
 
+_LOGO = _read_static("logo.svg")
+
 _HTML_TEMPLATE = (
     _read_static("console.html")
+    .replace("__FAVICON__", "data:image/svg+xml," + quote(_LOGO))
+    .replace("__LOGO__", _LOGO)
     .replace("__CSS__", _read_static("console.css"))
     .replace("__JS__", _read_static("console.js"))
 )
